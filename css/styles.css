@@ -198,6 +198,7 @@ svg { display: block; }
 
 .info-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .info-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 24px 26px; box-shadow: var(--shadow); }
+.steps-app { margin: 18px 0 0; font-size: .82rem; text-transform: uppercase; letter-spacing: .08em; color: var(--text-3); }
 .steps { list-style: none; padding: 0; margin: 16px 0 0; display: grid; gap: 14px; }
 .steps li { display: flex; gap: 14px; align-items: flex-start; color: var(--text-2); }
 .steps li > span { flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--brand-grad); color: #fff; font-weight: 700; font-size: .85rem; display: grid; place-items: center; }

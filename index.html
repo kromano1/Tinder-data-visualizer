@@ -7,15 +7,15 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
   <meta name="referrer" content="no-referrer">
   <title>Swipe Stats</title>
-  <meta name="description" content="Visualize your Tinder data export privately in your browser. Your file never leaves your device.">
+  <meta name="description" content="Visualize your Tinder or Hinge data export privately in your browser. Your file never leaves your device.">
   <meta property="og:title" content="Swipe Stats">
-  <meta property="og:description" content="Turn your Tinder data export into beautiful charts. Runs entirely in your browser. Your file is never uploaded.">
+  <meta property="og:description" content="Turn your Tinder or Hinge data export into beautiful charts. Runs entirely in your browser. Your file is never uploaded.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://tinder.romanoindustries.com/">
   <meta name="theme-color" content="#7b5cf0">
   <link rel="canonical" href="https://tinder.romanoindustries.com/">
   <link rel="preload" href="fonts/inter-latin-var.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/styles.css?v=28">
+  <link rel="stylesheet" href="css/styles.css?v=30">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='%237b5cf0'/><stop offset='.6' stop-color='%23e3497a'/><stop offset='1' stop-color='%23f0803c'/></linearGradient></defs><rect width='32' height='32' rx='9' fill='url(%23g)'/><path d='M8 22l5-6 4 4 7-9' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>">
 </head>
 <body>
@@ -53,7 +53,7 @@
         <div class="hero">
           <span class="pill"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11V8a5 5 0 0110 0v3M6 11h12v9H6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg> 100% private · runs in your browser</span>
           <h1>Serial swiper or<br><span class="grad-text">slow burner?</span></h1>
-          <p class="lede">Drop in your Tinder data and find out. Your swipes, matches and messages become a story of big, simple stats, with charts, takeaways and share-ready images.</p>
+          <p class="lede">Drop in your Tinder or Hinge data and find out. Your swipes, matches and messages become a story of big, simple stats, with charts, takeaways and share-ready images.</p>
         </div>
 
         <label id="dropZone" class="drop-zone" for="fileInput">
@@ -61,26 +61,27 @@
           <span class="drop-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24"><path d="M12 16V4m0 0l-5 5m5-5l5 5M4 20h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </span>
-          <span class="drop-title">Drop your <code>.zip</code> or <code>data.json</code> here</span>
-          <span class="drop-sub">or <u>browse your files</u></span>
+          <span class="drop-title">Drop your Tinder or Hinge <code>.zip</code> here</span>
+          <span class="drop-sub">or <u>browse your files</u> · Tinder's <code>data.json</code> or Hinge's <code>matches.json</code> also work</span>
         </label>
         <p id="uploadError" class="error" role="alert" hidden></p>
 
         <div class="upload-alt">
           <span class="muted">No export yet?</span>
-          <button id="demoBtn" class="btn btn-soft">Explore with sample data</button>
+          <button id="demoBtn" class="btn btn-soft">Tinder sample</button>
+          <button id="demoHingeBtn" class="btn btn-soft">Hinge sample</button>
         </div>
 
         <div class="features">
           <div class="feature">
             <span class="f-icon f1" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 19V9m6 10V5m6 14v-7m4 7H2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>
             <h3>Swipes &amp; matches</h3>
-            <p>Like rate, match rate, busiest days and how your activity changed month by month.</p>
+            <p>Match rate, like rate, busiest days and how your activity changed month by month. On Hinge, whether comments on likes help.</p>
           </div>
           <div class="feature">
             <span class="f-icon f2" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></span>
             <h3>Conversations</h3>
-            <p>Messages sent and received, when you text, conversation lengths and your go-to openers.</p>
+            <p>Messages you sent, when you text, conversation lengths and your go-to openers.</p>
           </div>
           <div class="feature">
             <span class="f-icon f3" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
@@ -92,10 +93,17 @@
         <div class="info-grid">
           <div class="info-card">
             <h2>How to get your data</h2>
+            <h3 class="steps-app">Tinder</h3>
             <ol class="steps">
               <li><span>1</span><div>Go to <strong>account.gotinder.com/data</strong> and sign in.</div></li>
               <li><span>2</span><div>Request your data. Tinder emails you a download link, usually within a few days.</div></li>
               <li><span>3</span><div>Download the <code>.zip</code> and drop it above. The <code>data.json</code> inside it works too.</div></li>
+            </ol>
+            <h3 class="steps-app">Hinge</h3>
+            <ol class="steps">
+              <li><span>1</span><div>In the Hinge app, open <strong>Settings</strong> and choose <strong>Download My Data</strong>.</div></li>
+              <li><span>2</span><div>Hinge emails you a download link, usually within a couple of days.</div></li>
+              <li><span>3</span><div>Drop the <code>.zip</code> above, or just the <code>matches.json</code> inside it if the zip is very large.</div></li>
             </ol>
           </div>
           <div class="info-card privacy">
@@ -167,8 +175,8 @@
           </div>
           <div class="ov-sections"><span class="muted">Sections in this file</span><div id="ovSections" class="kv-chips"></div></div>
           <details class="usage-check">
-            <summary>Usage check: every daily count in your file</summary>
-            <p class="muted">Totals straight from the Usage section, before any period filter. If a number here is lower than you expect, the swipes aren't in your export; if it's higher than the dashboard shows, check the period filter.</p>
+            <summary id="usageCheckTitle">Usage check: every daily count in your file</summary>
+            <p class="muted" id="usageCheckNote">Totals straight from the Usage section, before any period filter. If a number here is lower than you expect, the swipes aren't in your export; if it's higher than the dashboard shows, check the period filter.</p>
             <div class="table-scroll"><table class="data-table" id="usageCheck"></table></div>
           </details>
         </div>
@@ -228,7 +236,7 @@
           </div>
           <div class="card">
             <h3>Your most active days</h3>
-            <p class="muted">Days with the most swipes</p>
+            <p class="muted" id="topDaysSub">Days with the most swipes</p>
             <table class="data-table" id="topDays"></table>
           </div>
         </div>
@@ -260,7 +268,7 @@
         </div>
 
         <h2 class="section-title" id="sec-data">Everything else in your export</h2>
-        <p class="muted section-lede">Every other section of your data file, shown exactly as Tinder provided it.</p>
+        <p class="muted section-lede" id="allSectionsLede">Every other section of your data file, shown exactly as it was provided.</p>
         <div id="allSections" class="all-sections"></div>
 
         <details class="card table-details">
@@ -329,18 +337,18 @@
   <footer class="site-footer">
     <div class="wrap footer-inner">
       <span class="brand small"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 17l4-5 3 3 6-7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>Swipe Stats</span>
-      <p>Your file is processed locally in your browser and is never sent to a server. Not affiliated with Tinder or Match Group.</p>
+      <p>Your file is processed locally in your browser and is never sent to a server. Not affiliated with Tinder, Hinge or Match Group.</p>
     </div>
   </footer>
 
-  <script src="js/vendor/chart.umd.js?v=28"></script>
-  <script src="js/vendor/jszip.min.js?v=28"></script>
-  <script src="js/vendor/jspdf.umd.min.js?v=28"></script>
-  <script src="js/parse.js?v=28"></script>
-  <script src="js/demo.js?v=28"></script>
-  <script src="js/charts.js?v=28"></script>
-  <script src="js/export.js?v=28"></script>
-  <script src="js/story.js?v=28"></script>
-  <script src="js/app.js?v=28"></script>
+  <script src="js/vendor/chart.umd.js?v=30"></script>
+  <script src="js/vendor/jszip.min.js?v=30"></script>
+  <script src="js/vendor/jspdf.umd.min.js?v=30"></script>
+  <script src="js/parse.js?v=30"></script>
+  <script src="js/demo.js?v=30"></script>
+  <script src="js/charts.js?v=30"></script>
+  <script src="js/export.js?v=30"></script>
+  <script src="js/story.js?v=30"></script>
+  <script src="js/app.js?v=30"></script>
 </body>
 </html>

@@ -1,6 +1,7 @@
 # Swipe Stats
 
-A static website that turns your Tinder data export into charts and stats. Everything runs in the
+A static website that turns your Tinder or Hinge data export into charts and stats. It detects which app
+the file came from and shows the matching dashboard. Everything runs in the
 visitor's browser: the export file is read locally with JavaScript and is never uploaded to a server.
 
 ## What it shows
@@ -29,6 +30,15 @@ visitor's browser: the export file is read locally with JavaScript and is never 
 
 It accepts either the `.zip` Tinder emails you or the `data.json` file inside it.
 A **Try it with sample data** button shows a demo with generated data.
+
+## Hinge
+
+Drop Hinge's export zip (or just `matches.json` from it). Hinge exports one entry per person with optional
+`like`, `match`, `chats`, `block` and `we_met` events, plus `user.json`, `media.json` and `prompts.json`.
+The Hinge dashboard shows match rate from the likes you sent, whether likes with a comment matched more often,
+matches where they liked you first, matches you messaged, messages per match, removes and "We met". Hinge's
+export has no passes, app opens or received messages, so those stats are hidden. Timestamps have no time zone
+and are treated as UTC.
 
 ## Hosting
 

@@ -54,7 +54,7 @@
     host.replaceChildren();
     for (const g of optionDefs()) {
       const wrap = document.createElement('div'); wrap.className = 'opt-group';
-      const h = document.createElement('h4'); h.textContent = g.group;
+      const h = document.createElement('h4'); h.textContent = SwipeApp.groupLabel(g.group);
       const list = document.createElement('div'); list.className = 'opt-list';
       for (const it of g.items) {
         const lab = document.createElement('label'); lab.className = 'opt';
@@ -519,7 +519,7 @@
         if (sel.words) items.push(wordsItem(view.openers));
         if (sel.topDays) items.push(topDaysItem(view.topDays));
       }
-      if (items.length) rows.push(sectionRow(g), ...packRows(items));
+      if (items.length) rows.push(sectionRow(SwipeApp.groupLabel(g)), ...packRows(items));
     }
     rows.push(footerRow());
     return rows;

@@ -1,31 +1,118 @@
-/* Reads a Tinder data export (data.json or the .zip) and normalizes it. */
+/* Reads a Tinder (data.json) or Hinge (matches.json + user.json …) export and normalizes both
+   into the same shape: daily counts, conversations, profile and every other section. */
 (function (global) {
   'use strict';
 
-  const MAX_BYTES = 500 * 1024 * 1024; // guard against huge or malicious files freezing the tab
+  const MAX_JSON = 500 * 1024 * 1024;   // per JSON file inside the export (zip-bomb guard)
+  const MAX_FILE = 1024 * 1024 * 1024;  // whole upload; Hinge zips include photos and videos
 
   async function readFile(file) {
-    if (file.size > MAX_BYTES) throw new Error('That file is too large (over 500 MB). Choose the Tinder export zip or data.json.');
+    if (file.size > MAX_FILE) throw new Error('That file is too large (over 1 GB). Drop just data.json (Tinder) or matches.json (Hinge) instead.');
     const name = (file.name || '').toLowerCase();
-    let text;
-    if (name.endsWith('.zip') || file.type === 'application/zip') {
-      if (!global.JSZip) throw new Error('Could not load the zip reader. Unzip the file and drop data.json instead.');
-      const zip = await global.JSZip.loadAsync(file);
-      const entry = Object.values(zip.files).find(f => !f.dir && /(^|\/)data\.json$/i.test(f.name))
-        || Object.values(zip.files).find(f => !f.dir && /\.json$/i.test(f.name));
-      if (!entry) throw new Error('No data.json was found inside that zip file.');
-      // _data.uncompressedSize is JSZip's record of the entry size; check it before inflating (zip-bomb guard)
+    if (name.endsWith('.zip') || file.type === 'application/zip') return readZip(file);
+    if (file.size > MAX_JSON) throw new Error('That file is too large to open (over 500 MB).');
+    const raw = parseJSON(await file.text());
+    return detectAndNormalize({ [name || 'file.json']: raw });
+  }
+
+  async function readZip(file) {
+    if (!global.JSZip) throw new Error('Could not load the zip reader. Unzip the file and drop data.json (Tinder) or matches.json (Hinge) instead.');
+    const zip = await global.JSZip.loadAsync(file);
+    const jsonEntries = Object.values(zip.files).filter(f => !f.dir && /\.json$/i.test(f.name) && !/(^|\/)__MACOSX\//.test(f.name));
+    if (!jsonEntries.length) throw new Error('No data.json (Tinder) or matches.json (Hinge) was found inside that zip file.');
+    const files = {};
+    for (const entry of jsonEntries) {
+      // _data.uncompressedSize is JSZip's record of the entry size; check it before inflating
       const size = entry._data && entry._data.uncompressedSize;
-      if (size > MAX_BYTES) throw new Error('The data.json inside that zip is too large to open.');
-      text = await entry.async('string');
-    } else {
-      text = await file.text();
+      if (size > MAX_JSON) throw new Error(`${entry.name} inside that zip is too large to open.`);
+      const base = entry.name.split('/').pop().toLowerCase();
+      try { files[base] = JSON.parse(await entry.async('string')); } catch (e) { /* skip unreadable JSON */ }
     }
-    let raw;
-    try { raw = JSON.parse(text); } catch (e) {
-      throw new Error('That file is not valid JSON. Make sure you picked data.json from your Tinder export.');
+    return detectAndNormalize(files);
+  }
+
+  function parseJSON(text) {
+    try { return JSON.parse(text); } catch (e) {
+      throw new Error('That file is not valid JSON. Pick data.json from a Tinder export or matches.json from a Hinge export.');
     }
-    return normalize(raw);
+  }
+
+  const isTinder = v => v && typeof v === 'object' && !Array.isArray(v) && (v.Usage || v.usage);
+  const isHingeMatches = v => Array.isArray(v) && v.some(e => e && typeof e === 'object' && ('like' in e || 'match' in e || 'chats' in e || 'block' in e || 'we_met' in e));
+
+  // files: { lowercased file name -> parsed JSON }
+  function detectAndNormalize(files) {
+    const names = Object.keys(files);
+    const tinderKey = names.find(k => k === 'data.json' && isTinder(files[k])) || names.find(k => isTinder(files[k]));
+    if (tinderKey) return { ...normalize(files[tinderKey]), platform: 'tinder' };
+    const hingeKey = names.find(k => k === 'matches.json' && isHingeMatches(files[k])) || names.find(k => isHingeMatches(files[k]));
+    if (hingeKey) return normalizeHinge(files, hingeKey);
+    throw new Error('This doesn\'t look like a Tinder or Hinge export. Drop the export zip, Tinder\'s data.json or Hinge\'s matches.json.');
+  }
+
+  // ---------- Hinge ----------
+  // matches.json: one entry per person, with optional arrays like[], match[], chats[], block[], we_met[].
+  // Hinge timestamps have no time zone ("2023-04-02 18:03:15"); they're treated as UTC.
+  function hingeDate(t) {
+    if (t == null || t === '') return null;
+    let s = String(t).trim();
+    if (/^\d{4}-\d{2}-\d{2} \d/.test(s)) s = s.replace(' ', 'T');
+    if (/^\d{4}-\d{2}-\d{2}T[\d:.]+$/.test(s)) s += 'Z';
+    const d = new Date(s);
+    return isNaN(d) ? null : d;
+  }
+  const arr = v => Array.isArray(v) ? v : (v && typeof v === 'object' ? [v] : []);
+  const utcDay = d => d.toISOString().slice(0, 10);
+
+  function normalizeHinge(files, matchesKey) {
+    const entries = files[matchesKey].filter(e => e && typeof e === 'object');
+    const days = {};
+    const extras = { likes_with_a_comment: {}, matches_they_started: {}, removes: {} };
+    const bump = (obj, d, k, by = 1) => { if (!d) return; const day = utcDay(d); if (k) (obj[day] ||= blankDay())[k] += by; else obj[day] = (obj[day] || 0) + by; };
+    const ev = { like: [], match: [], chats: [], block: [], we_met: [] };
+    const hinge = [];
+    const conversations = [];
+    let idx = 0;
+    for (const e of entries) {
+      idx++;
+      const likes = arr(e.like), matches = arr(e.match), chats = arr(e.chats), blocks = arr(e.block), met = arr(e.we_met);
+      const likeD = likes.map(l => hingeDate(l && l.timestamp)).filter(Boolean);
+      const matchD = matches.map(m => hingeDate(m && m.timestamp)).filter(Boolean);
+      const blockD = blocks.map(b => hingeDate(b && b.timestamp)).filter(Boolean);
+      for (const d of likeD) bump(days, d, 'likes');
+      for (const d of matchD) bump(days, d, 'matches');
+      const commented = likes.some(l => l && typeof l.comment === 'string' && l.comment.trim()) ||
+        likes.some(l => Array.isArray(l && l.like) && l.like.some(x => x && typeof x.comment === 'string' && x.comment.trim()));
+      if (commented && likeD[0]) bump(extras.likes_with_a_comment, likeD[0]);
+      if (matchD[0] && !likes.length) bump(extras.matches_they_started, matchD[0]);
+      for (const d of blockD) bump(extras.removes, d);
+      const msgs = chats.map(c => ({
+        text: decodeEntities(String((c && (c.body ?? c.message)) ?? '')),
+        date: hingeDate(c && c.timestamp),
+        kind: c && c.type && !c.body ? String(c.type).toLowerCase() : '',
+      })).filter(m => m.date).sort((a, b) => a.date - b.date);
+      for (const m of msgs) bump(days, m.date, 'sent');
+      ev.like.push(...likeD); ev.match.push(...matchD); ev.chats.push(...msgs.map(m => m.date)); ev.block.push(...blockD);
+      ev.we_met.push(...met.map(x => hingeDate(x && x.timestamp)).filter(Boolean));
+      const weMet = met.length ? met.some(x => x && (x.did_meet_subject === true || x.did_meet_subject === 'Yes')) : null;
+      hinge.push({ like: likeD[0] || null, commented, match: matchD[0] || null, block: blockD[0] || null, chats: msgs.length, weMet,
+        first: [likeD[0], matchD[0], msgs[0] && msgs[0].date].filter(Boolean).sort((a, b) => a - b)[0] || null });
+      if (matchD.length) conversations.push({ id: `Match ${conversations.length + 1}`, messages: msgs, matchDate: matchD[0] });
+    }
+    for (const k of Object.keys(extras)) if (!Object.keys(extras[k]).length) delete extras[k];
+
+    const usageReport = Object.entries(ev).map(([key, dates]) => {
+      const keys = dates.map(utcDay).sort();
+      return { key, total: dates.length, days: new Set(keys).size, first: keys[0] || null, last: keys[keys.length - 1] || null, skipped: 0 };
+    });
+
+    const user = files['user.json'] && typeof files['user.json'] === 'object' ? files['user.json'] : {};
+    const sections = {};
+    for (const [k, v] of Object.entries(files)) {
+      if (k === matchesKey || k === 'user.json') continue;
+      sections[k.replace(/\.json$/, '')] = v;
+    }
+    return { platform: 'hinge', days, extras, conversations, user, sections, usageReport, hinge };
   }
 
   // Map of our metric name -> possible keys in Usage
@@ -149,5 +236,5 @@
     });
   }
 
-  global.TinderParse = { readFile, normalize, blankDay };
+  global.TinderParse = { readFile, normalize, normalizeHinge, detectAndNormalize, blankDay };
 })(window);

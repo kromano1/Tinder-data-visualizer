@@ -48,6 +48,17 @@
   let range = 'all';
   // Some exports list every match in the Messages section (unmessaged ones have an empty message list);
   // others only list matches you sent a message in.
+  const isHinge = () => !!data && data.platform === 'hinge';
+  const appName = () => isHinge() ? 'Hinge' : 'Tinder';
+  // Stats Hinge's export doesn't contain (no passes, Super Likes or app opens)
+  const HINGE_HIDE = new Set(['likeRate', 'super', 'opens']);
+  const HINGE_META = {
+    swipes: { title: 'Likes sent per month', sub: 'Labels show each month\'s share of your likes' },
+    weekday: { title: 'Average likes by weekday', sub: 'On days you sent likes · labels show share of the week' },
+    matchRate: { sub: 'Matches from the likes you sent each month' },
+    messages: { title: 'Messages sent per month', sub: 'Labels show each month\'s share of your messages' },
+  };
+  const groupLabel = g => (isHinge() && g === 'Swiping') ? 'Likes' : g;
   const listsAllMatches = () => !!data && data.conversations.some(c => !c.messages.length);
   let view = null;
 
@@ -62,7 +73,8 @@
   window.addEventListener('dragover', e => e.preventDefault());
   window.addEventListener('drop', e => e.preventDefault());
 
-  $('demoBtn').addEventListener('click', () => show(TinderParse.normalize(TinderDemo.makeDemo()), true));
+  $('demoBtn').addEventListener('click', () => show({ ...TinderParse.normalize(TinderDemo.makeDemo()), platform: 'tinder' }, true));
+  $('demoHingeBtn').addEventListener('click', () => show(TinderParse.detectAndNormalize(TinderDemo.makeHingeDemo()), true));
   $('resetBtn').addEventListener('click', () => {
     data = null; view = null;
     Charts.destroyAll();
@@ -125,12 +137,17 @@
     f.value = dates[0]; t.value = dates[dates.length - 1];
     $('customRange').hidden = true;
     $('topNav').hidden = false;
+    // Hinge has likes, not swipes
+    $('sec-swiping').textContent = groupLabel('Swiping');
+    document.querySelector('#topNav a[href="#sec-swiping"]').textContent = isHinge() ? 'Likes' : 'Swiping';
+    $('topDaysSub').textContent = isHinge() ? 'Days you sent the most likes' : 'Days with the most swipes';
+    $('allSectionsLede').textContent = `Every other section of your data file, shown exactly as ${appName()} provided it.`;
 
     $('uploadView').hidden = true;
     $('dashView').hidden = false;
     $('resetBtn').hidden = false;
     $('exportBtnTop').hidden = false;
-    $('dashEyebrow').textContent = isDemo ? 'Sample data' : 'Your Tinder, in numbers';
+    $('dashEyebrow').textContent = (isDemo ? `Sample ${appName()} data` : `Your ${appName()}, in numbers`);
     buildExtraCharts();
     renderConversations();
     renderAllSections();
@@ -203,7 +220,7 @@
     const withMsgs = convos.filter(c => c.messages.length);
     const sentMsgs = withMsgs.flatMap(c => c.messages);
 
-    const activeDays = days.filter(([, v]) => v.opens || v.likes || v.passes).length;
+    const activeDays = days.filter(([, v]) => v.opens || v.likes || v.passes || (isHinge() && (v.sent || v.matches))).length;
     const swipes = totals.likes + totals.passes;
     const firstDay = days[0]?.[0], lastDay = days[days.length - 1]?.[0];
     const periodLabel = range === 'custom' && curBounds
@@ -220,7 +237,7 @@
     // Every match-based figure uses all matches from the Usage section
     const M = totals.matches;
     const perMatch = totals.matches ? (totals.sent / totals.matches).toLocaleString(undefined, { maximumFractionDigits: 1 }) : '–';
-    const headline = [
+    let headline = [
       { label: 'Match rate', value: pct(M, totals.likes), note: `${n(M)} matches from ${n(totals.likes)} likes` },
       { label: 'Your like rate', value: pct(totals.likes, swipes), note: `${n(totals.likes)} of ${n(swipes)} swipes` },
       // Tinder's export has no "likes received" count today; show it only if a file actually includes one
@@ -231,7 +248,7 @@
       { label: 'Messages sent per match', value: perMatch, note: `${n(totals.sent)} sent · ${n(totals.matches)} matches` },
       { label: 'Messages sent by you', value: pct(totals.sent, msgTotal), note: `${n(totals.sent)} sent · ${n(totals.received)} received` },
     ];
-    const kpis = [
+    let kpis = [
       { label: 'Openers with a question', value: pct(questionsN, withMsgs.length), note: `${n(questionsN)} of ${n(withMsgs.length)} first messages`, icon: 'quote', c: 'c2' },
       { label: 'Active days', value: pct(activeDays, spanDays), note: `${n(activeDays)} of ${n(spanDays)} days · ${n(totals.opens)} app opens`, icon: 'calendar', c: 'c1' },
       { label: 'Days with a match', value: pct(matchDays, activeDays), note: `${n(matchDays)} of ${n(activeDays)} active days`, icon: 'heart', c: 'c3' },
@@ -301,7 +318,7 @@
     const lowIdx = arr => { let bi = -1, bv = Infinity; arr.forEach((v, i) => { if (v != null && v < bv) { bv = v; bi = i; } }); return bi; };
     const hourName = h => h === 0 ? '12 am' : h < 12 ? `${h} am` : h === 12 ? '12 pm' : `${h - 12} pm`;
     const mMatches = mVals.map(v => v.matches);
-    const story = [];
+    let story = [];
     if (M && totals.likes) story.push({ icon: 'heart', c: 'c2', big: `1 in ${n(Math.max(1, Math.round(totals.likes / M)))}`, text: 'of your likes turned into a match' });
     if (swipes) story.push({ icon: 'swipe', c: 'c1', big: pct(totals.likes, swipes), text: `of profiles got a right swipe from you. You passed on the other ${pct(totals.passes, swipes)}.` });
     const wdTop = peakIdx(wdAvg);
@@ -334,8 +351,60 @@
     { const arr = mVals.map(v => v.opens), i = peakIdx(arr); tk.opens = i >= 0 ? `You opened the app ${n(totals.opens)} times, the most in ${fullM(i)} (${n(arr[i])}).` : 'No app opens in this period.'; }
     for (const [k, arr] of Object.entries(extraMonthly)) { const i = peakIdx(arr); tk['x:' + k] = i >= 0 ? `${n(arr.reduce((a, b) => a + b, 0))} in total, the most in ${fullM(i)} (${n(arr[i])}).` : 'Nothing in this period.'; }
 
+    // ---------- Hinge: built from matches.json events instead of daily Usage counts ----------
+    if (isHinge()) {
+      const hs = (data.hinge || []).filter(e => e.first && inRange(localDateKey(e.first)));
+      const sentLikes = hs.filter(e => e.like), likeMatch = sentLikes.filter(e => e.match);
+      const withC = sentLikes.filter(e => e.commented), withoutC = sentLikes.filter(e => !e.commented);
+      const rate = a => a.length ? a.filter(e => e.match).length / a.length : null;
+      const matchesH = hs.filter(e => e.match), theyStarted = matchesH.filter(e => !e.like);
+      const msgd = matchesH.filter(e => e.chats > 0), removed = matchesH.filter(e => e.block);
+      const metAsked = matchesH.filter(e => e.weMet !== null), met = matchesH.filter(e => e.weMet === true);
+      const perM = matchesH.length ? (totals.sent / matchesH.length).toLocaleString(undefined, { maximumFractionDigits: 1 }) : '–';
+      const commentBox = withC.length && withoutC.length;
+      headline = [
+        { label: 'Match rate', value: pct(likeMatch.length, sentLikes.length), note: `${n(likeMatch.length)} matches from ${n(sentLikes.length)} likes you sent` },
+        commentBox ? { label: 'Likes with a comment', value: Charts.fmtPct(rate(withC)), note: `matched, vs ${Charts.fmtPct(rate(withoutC))} without a comment` } : null,
+        { label: 'Matches they started', value: pct(theyStarted.length, matchesH.length), note: `${n(theyStarted.length)} of ${n(matchesH.length)} liked you first` },
+        { label: 'Matches you messaged', value: pct(msgd.length, matchesH.length), note: `${n(msgd.length)} of ${n(matchesH.length)} matches` },
+        { label: 'Messages sent per match', value: perM, note: `${n(totals.sent)} sent · ${n(matchesH.length)} matches` },
+      ].filter(Boolean);
+      kpis = [
+        kpis[0],
+        { label: 'Active days', value: pct(activeDays, spanDays), note: `${n(activeDays)} of ${n(spanDays)} days with a like, match or message`, icon: 'calendar', c: 'c1' },
+        { label: 'Removed or unmatched', value: pct(removed.length, matchesH.length), note: `${n(removed.length)} of ${n(matchesH.length)} matches`, icon: 'heart', c: 'c3' },
+        metAsked.length
+          ? { label: 'We met', value: pct(met.length, matchesH.length), note: `${n(met.length)} of ${n(matchesH.length)} matches`, icon: 'star', c: 'c1' }
+          : { label: 'Likes with a comment', value: pct(withC.length, sentLikes.length), note: `${n(withC.length)} of ${n(sentLikes.length)} likes you sent`, icon: 'star', c: 'c1' },
+      ];
+      // monthly match rate by the month you sent the like
+      const lm = new Map(mKeys.map(k => [k, { l: 0, m: 0 }]));
+      for (const e of sentLikes) { const b = lm.get(localDateKey(e.like).slice(0, 7)); if (b) { b.l++; if (e.match) b.m++; } }
+      const mrH = [...lm.values()].map(b => b.l ? b.m / b.l : null);
+      charts.swipes = { type: 'bar', labels: mLabels, pctNote: 'of total', datasets: [{ label: 'Likes', data: mVals.map(v => v.likes) }], pct: [share(mVals.map(v => v.likes))] };
+      charts.weekday = { ...charts.weekday, datasets: [{ label: 'Avg likes', data: wdAvg }] };
+      charts.matchRate = { type: 'line', labels: mLabels, opts: { percent: true }, datasets: [{ label: 'Match rate', data: mrH }], pct: [mrH] };
+      charts.messages = { type: 'line', labels: mLabels, pctNote: 'of total', datasets: [{ label: 'Sent', data: mVals.map(v => v.sent) }], pct: [share(mVals.map(v => v.sent))] };
+      // story: drop swipe-only cards, reword the rest for likes
+      story = story.filter(st => st.icon !== 'swipe' && st.icon !== 'heart').map(st =>
+        st.icon === 'calendar' ? { ...st, text: st.text.replace('swiping days', 'days for sending likes').replace("week's swipes", "week's likes") }
+        : st.icon === 'flame' ? { ...st, text: st.text.replace('swipes on', 'likes sent on') } : st);
+      const extra = [];
+      if (likeMatch.length) extra.push({ icon: 'heart', c: 'c2', big: `1 in ${n(Math.max(1, Math.round(sentLikes.length / likeMatch.length)))}`, text: 'of the likes you sent turned into a match' });
+      if (commentBox) extra.push({ icon: 'quote', c: 'c1', big: Charts.fmtPct(rate(withC)), text: `of your likes with a comment matched, vs ${Charts.fmtPct(rate(withoutC))} of likes without one` });
+      if (matchesH.length) extra.push({ icon: 'spark', c: 'c3', big: pct(theyStarted.length, matchesH.length), text: 'of your matches started with them liking you first' });
+      if (met.length) extra.push({ icon: 'star', c: 'c2', big: n(met.length), text: `match${met.length === 1 ? '' : 'es'} you told Hinge you met` });
+      story = extra.concat(story).slice(0, 9);
+      { const i = peakIdx(mVals.map(v => v.likes)); tk.swipes = i >= 0 ? `You sent the most likes in ${fullM(i)} (${n(mVals[i].likes)}), ${pct(mVals[i].likes, totals.likes)} of all your likes.` : 'No likes in this period.'; }
+      { const i = peakIdx(mrH), a = avgOf(mrH); tk.matchRate = i >= 0 ? `On average ${Charts.fmtPct(a)} of the likes you sent each month matched. ${fullM(i)} was your best at ${Charts.fmtPct(mrH[i])}.` : 'No likes in this period.'; }
+      { const i = peakIdx(mVals.map(v => v.sent)); tk.messages = i >= 0 ? `You sent ${n(totals.sent)} messages, the most in ${fullM(i)}. Hinge's export doesn't include messages you received.` : 'No messages in this period.'; }
+      tk.weekday = tk.weekday.replace('No swipes', 'No likes');
+      if (tk['x:likes_with_a_comment'] && commentBox) tk['x:likes_with_a_comment'] += ` Likes with a comment matched ${Charts.fmtPct(rate(withC))} of the time, vs ${Charts.fmtPct(rate(withoutC))} without.`;
+    }
+
     return {
       isDemo: data.isDemo,
+      swipeWord: isHinge() ? 'Likes' : 'Swipes',
       story, takeaways: tk,
       periodLabel,
       sub: curBounds
@@ -384,6 +453,8 @@
       const fc = $(c.id)?.closest('figure')?.querySelector('figcaption');
       const cap = fc?.querySelector('.muted');
       if (cap) cap.textContent = c.sub;
+      const h3 = fc?.querySelector('h3');
+      if (h3) h3.textContent = c.title;
       if (fc) {
         let t = fc.querySelector('.takeaway');
         if (!t) { t = document.createElement('p'); t.className = 'takeaway'; fc.querySelector('h3').after(t); }
@@ -414,20 +485,23 @@
       el.append(note);
     }
 
-    $('topDays').innerHTML = '<thead><tr><th>Date</th><th>Swipes</th><th>Share</th><th>Matches</th></tr></thead><tbody>' +
+    $('topDays').innerHTML = `<thead><tr><th>Date</th><th>${view.swipeWord}</th><th>Share</th><th>Matches</th></tr></thead><tbody>` +
       (view.topDays.length ? view.topDays.map(r => `<tr><td>${esc(r[0])}</td><td>${r[1]}</td><td>${r[3]}</td><td>${r[2]}</td></tr>`).join('')
         : '<tr><td colspan="4">No swipes in this period.</td></tr>') + '</tbody>';
 
-    const cols = [['Likes', 'likes'], ['Passes', 'passes'], ['Super Likes', 'superlikes'], ['Matches', 'matches'], ['Sent', 'sent'], ['Received', 'received'], ['Opens', 'opens']];
+    const cols = isHinge() ? [['Likes', 'likes'], ['Matches', 'matches'], ['Sent', 'sent']]
+      : [['Likes', 'likes'], ['Passes', 'passes'], ['Super Likes', 'superlikes'], ['Matches', 'matches'], ['Sent', 'sent'], ['Received', 'received'], ['Opens', 'opens']];
+    const likeRateCol = !isHinge();
     const { labels, vals, extras } = view.table;
     const xk = Object.keys(extras);
-    $('monthTable').innerHTML = `<thead><tr><th>Month</th>${cols.map(c => `<th>${c[0]}</th>`).join('')}${xk.map(k => `<th>${esc(pretty(k))}</th>`).join('')}<th>Like rate</th><th>Match rate</th></tr></thead><tbody>` +
+    $('monthTable').innerHTML = `<thead><tr><th>Month</th>${cols.map(c => `<th>${c[0]}</th>`).join('')}${xk.map(k => `<th>${esc(pretty(k))}</th>`).join('')}${likeRateCol ? '<th>Like rate</th>' : ''}<th>Match rate</th></tr></thead><tbody>` +
       vals.map((v, i) => `<tr><td>${labels[i]}</td>${cols.map(c => `<td>${n(v[c[1]])}</td>`).join('')}${xk.map(k => `<td>${n(extras[k][i])}</td>`).join('')}` +
-        `<td>${pct(v.likes, v.likes + v.passes)}</td><td>${pct(v.matches, v.likes)}</td></tr>`).reverse().join('') +
+        `${likeRateCol ? `<td>${pct(v.likes, v.likes + v.passes)}</td>` : ''}<td>${pct(v.matches, v.likes)}</td></tr>`).reverse().join('') +
       '</tbody>';
   }
 
   function profileChips() {
+    if (isHinge()) return hingeChips();
     const u = data.user || {};
     const chips = [];
     if (u.birth_date) {
@@ -444,6 +518,24 @@
     // Tinder stores "no upper limit" as a very large max age (e.g. 1000)
     if (u.age_filter_min && u.age_filter_max) chips.push(['Age filter', +u.age_filter_max >= 100 ? `${u.age_filter_min}+` : `${u.age_filter_min}–${u.age_filter_max}`]);
     if (u.city && u.city.name) chips.push(['City', String(u.city.name)]);
+    return chips;
+  }
+
+  // Hinge user.json: { account, profile, preferences, location, devices }
+  function hingeChips() {
+    const u = data.user || {}, p = u.profile || {}, a = u.account || {}, loc = u.location || {};
+    const chips = [];
+    if (p.age) chips.push(['Age', String(p.age)]);
+    const signup = a.signup_time && String(a.signup_time).slice(0, 10);
+    if (signup && /^\d{4}-\d{2}-\d{2}$/.test(signup)) chips.push(['Member since', fmtDate(signup)]);
+    if (p.gender) chips.push(['Gender', String(p.gender)]);
+    if (p.height_centimeters) {
+      const cm = +p.height_centimeters, inches = Math.round(cm / 2.54);
+      chips.push(['Height', `${Math.floor(inches / 12)}′${inches % 12}″ (${Math.round(cm)} cm)`]);
+    }
+    if (p.dating_intention) chips.push(['Looking for', String(p.dating_intention)]);
+    const place = loc.neighborhood || loc.cbsa;
+    if (place) chips.push(['Area', String(place)]);
     return chips;
   }
 
@@ -467,7 +559,12 @@
       host.append(fig);
     }
     $('moreSection').hidden = !metas.length;
-    CHARTS = BASE_CHARTS.concat(metas);
+    const h = isHinge();
+    for (const c of BASE_CHARTS) { const fig = $(c.id) && $(c.id).closest('figure'); if (fig) fig.hidden = h && HINGE_HIDE.has(c.key); }
+    const appUsage = $('chOpens').closest('.grid-2');
+    appUsage.hidden = h; if (appUsage.previousElementSibling) appUsage.previousElementSibling.hidden = h;
+    const base = h ? BASE_CHARTS.filter(c => !HINGE_HIDE.has(c.key)).map(c => ({ ...c, ...(HINGE_META[c.key] || {}) })) : BASE_CHARTS;
+    CHARTS = base.concat(metas);
   }
 
   // ---------- Conversations browser (all messages in the export) ----------
@@ -480,7 +577,11 @@
     const withMsgs = all.filter(c => c.messages.length).length;
     const longest = all.reduce((m, c) => Math.max(m, c.messages.length), 0);
     const ov = computeExportOverview();
-    $('convoSummary').textContent = all.length && !ov.listsAll
+    $('convoSummary').textContent = isHinge()
+      ? (all.length
+        ? `${n(all.length)} matches in your Hinge export · ${n(withMsgs)} (${pct(withMsgs, all.length)}) with messages from you · ${n(msgs)} messages sent · longest: ${n(longest)} messages. Hinge's export only includes messages you sent.`
+        : 'Your Hinge export has no matches.')
+      : all.length && !ov.listsAll
       ? `${n(all.length)} conversations in the Messages section, each with at least one message from you · ${n(msgs)} messages sent · longest: ${n(longest)} messages. ` +
         `Tinder's Messages section leaves out matches you haven't messaged and matches that were unmatched or deleted. Usage counts ${n(ov.total)} matches in all. ` +
         `The export only includes messages you sent, so it can't show whether the other person wrote to you.`
@@ -541,6 +642,41 @@
 
   // ---------- About this export (always the whole file, ignores the period filter) ----------
   let exportOv = null;
+  // About this export for a Hinge file (matches.json events + user.json, media.json, prompts.json …)
+  function hingeOverview({ first, last, spanText, activeDays, secs, sum }) {
+    const H = data.hinge || [];
+    const likes = H.filter(e => e.like), matches = H.filter(e => e.match);
+    const likeMatched = likes.filter(e => e.match).length, they = matches.filter(e => !e.like).length;
+    const msgd = matches.filter(e => e.chats > 0).length, noMsg = matches.length - msgd;
+    const removedH = matches.filter(e => e.block).length, met = matches.filter(e => e.weMet === true).length;
+    const asked = matches.some(e => e.weMet !== null);
+    const acct = (data.user && data.user.account) || {};
+    const signup = acct.signup_time && String(acct.signup_time).slice(0, 10);
+    const count = re => { const k = Object.keys(secs).find(x => re.test(x)); return k && Array.isArray(secs[k]) ? secs[k].length : null; };
+    const media = count(/^media$/i), prompts = count(/^prompts$/i);
+    const total = matches.length;
+    const stats = [
+      { label: 'Data covers', value: first ? `${fmtDate(first)} – ${fmtDate(last)}` : '–', note: first ? `${spanText} · ${n(activeDays)} active days` : '', small: true },
+      signup && /^\d{4}-\d{2}-\d{2}$/.test(signup) ? { label: 'Account created', value: fmtDate(signup), note: 'from your profile', small: true } : null,
+      data.fileInfo ? { label: 'File', value: data.fileInfo.name, note: fmtBytes(data.fileInfo.size), small: true } : null,
+      { label: 'Likes you sent', value: n(likes.length), note: likes.length ? `${pct(likeMatched, likes.length)} became matches` : '' },
+      { label: 'Matches', value: n(total), note: total ? `${pct(they, total)} liked you first` : '' },
+      { label: 'Matches you messaged', value: n(msgd), note: total ? `${pct(msgd, total)} of all matches` : '' },
+      { label: 'Matched but no message', value: n(noMsg), note: total ? `${pct(noMsg, total)} of all matches` : '' },
+      { label: 'Removed or unmatched', value: n(removedH), note: total ? `${pct(removedH, total)} of all matches` : '' },
+      asked ? { label: 'We met', value: n(met), note: total ? `${pct(met, total)} of all matches` : '' } : null,
+      { label: 'Messages you sent', value: n(sum('sent')), note: 'messages received aren\'t in the export' },
+      media != null ? { label: 'Photos and videos', value: n(media), note: 'listed in media.json' } : null,
+      prompts != null ? { label: 'Prompts', value: n(prompts), note: 'listed in prompts.json' } : null,
+    ].filter(Boolean);
+    const note = total
+      ? `You've sent a message to ${n(msgd)} of your ${n(total)} Hinge matches. ${n(likeMatched)} matches came from likes you sent and ${n(they)} from people who liked you first. Hinge's export only includes messages you sent.`
+      : 'Your Hinge export has no matches.';
+    return { total, inFile: total, removed: 0, stats, note, listsAll: true,
+      sectionNames: ['matches', 'user', ...Object.keys(secs)].map(k => k.replace(/_/g, ' ')),
+      bar: total ? [{ label: 'Matches you messaged', value: msgd, pct: msgd / total }, { label: 'Matched but no message', value: noMsg, pct: noMsg / total }] : [] };
+  }
+
   function computeExportOverview() {
     const dates = Object.keys(data.days).sort();
     const sum = k => Object.values(data.days).reduce((s, d) => s + d[k], 0);
@@ -569,7 +705,7 @@
     // Matches with no message from you in the export (unmessaged, plus any unmatched/deleted ones Tinder drops)
     const noMsg = Math.max(0, total - withMsgs);
     const sentU = sum('sent'), recvU = sum('received');
-    const stats = [
+    let stats = [
       { label: 'Data covers', value: first ? `${fmtDate(first)} – ${fmtDate(last)}` : '–', note: first ? `${spanText} · ${n(activeDays)} active days` : '', small: true },
       created ? { label: 'Account created', value: fmtDate(created), note: 'from your profile' , small: true } : null,
       data.fileInfo ? { label: 'File', value: data.fileInfo.name, note: fmtBytes(data.fileInfo.size), small: true } : null,
@@ -581,6 +717,7 @@
       photos != null ? { label: 'Photos', value: n(photos), note: 'listed in the file' } : null,
       purchases != null ? { label: 'Purchases', value: n(purchases), note: 'subscriptions and add-ons' } : null,
     ].filter(Boolean);
+    if (isHinge()) return hingeOverview({ dates, first, last, spanText, activeDays, secs, sum });
     const sectionNames = ['Usage', 'Messages', 'User', ...Object.keys(secs)];
     const note = total
       ? `You've sent a message to ${n(withMsgs)} of your ${n(total)} matches. The other ${n(noMsg)} have no message from you in your export: matches you haven't written to yet` +
@@ -617,6 +754,10 @@
       return span;
     }));
     $('ovSections').replaceChildren(...ov.sectionNames.map(s => textEl('span', pretty(s), 'kv-chip')));
+    $('usageCheckTitle').textContent = isHinge() ? 'Event check: every like, match and message in matches.json' : 'Usage check: every daily count in your file';
+    $('usageCheckNote').textContent = isHinge()
+      ? 'Counts straight from matches.json, before any period filter. "chats" counts messages you sent; "we_met" counts matches where Hinge asked whether you met.'
+      : 'Totals straight from the Usage section, before any period filter. If a number here is lower than you expect, the swipes aren\'t in your export; if it\'s higher than the dashboard shows, check the period filter.';
     const rep = data.usageReport || [];
     const tbl = $('usageCheck');
     tbl.replaceChildren();
@@ -719,7 +860,7 @@
   }
   // Personal identifiers Tinder includes in exports are hidden until the viewer asks to see them,
   // so a screenshot of the page doesn't expose them by accident.
-  const SENSITIVE = /^(email|e_mail|phone|phone_id|phone_number|full_name|username|ip_address|ip|advertising_id|idfa|idfv|device_id|pos|coords|travel_pos|uid|partner_uid|share_id)$/i;
+  const SENSITIVE = /^(email|e_mail|phone|phone_id|phone_number|full_name|first_name|last_name|username|latitude|longitude|lat|lon|lng|ip_address|ip|advertising_id|idfa|idfv|device_id|pos|coords|travel_pos|uid|partner_uid|share_id)$/i;
   function hiddenValue(x, depth) {
     const wrap = document.createElement('span'); wrap.className = 'sensitive';
     const b = document.createElement('button'); b.type = 'button'; b.className = 'link reveal'; b.textContent = 'Hidden · show';
@@ -804,5 +945,5 @@
     if (b && view) ExportReport.saveStoryCard(view.story[+b.dataset.i], +b.dataset.i);
   });
 
-  window.SwipeApp = { getView: () => view, get CHARTS() { return CHARTS; }, ICONS };
+  window.SwipeApp = { getView: () => view, get CHARTS() { return CHARTS; }, ICONS, groupLabel };
 })();
