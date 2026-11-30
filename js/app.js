@@ -58,7 +58,15 @@
     matchRate: { sub: 'Matches from the likes you sent each month' },
     messages: { title: 'Messages sent per month', sub: 'Labels show each month\'s share of your messages' },
   };
-  const groupLabel = g => (isHinge() && g === 'Swiping') ? 'Likes' : g;
+  // Hinge's newer CSV export: has skips and roses (so like rate works) but no match records or app opens
+  const HINGE_CSV_HIDE = new Set(['matches', 'matchRate', 'opens']);
+  const HINGE_CSV_META = {
+    swipes: { title: 'Likes and skips per month', sub: 'Labels show the share of each month\'s profiles you liked' },
+    likeRate: { sub: 'Share of profiles you liked instead of skipping' },
+    weekday: { title: 'Average likes and skips by weekday', sub: 'On days you were active · labels show share of the week' },
+    super: { title: 'Roses per month', sub: 'Labels show each month\'s share of your roses' },
+  };
+  const groupLabel = g => (isHinge() && g === 'Swiping') ? (data.hingeCsv ? 'Likes and skips' : 'Likes') : g;
   const listsAllMatches = () => !!data && data.conversations.some(c => !c.messages.length);
   let view = null;
 
@@ -66,10 +74,10 @@
   const dropZone = $('dropZone');
   const fileInput = $('fileInput');
 
-  fileInput.addEventListener('change', () => { if (fileInput.files[0]) load(fileInput.files[0]); });
+  fileInput.addEventListener('change', () => { if (fileInput.files.length) load(fileInput.files); });
   ['dragenter', 'dragover'].forEach(e => dropZone.addEventListener(e, ev => { ev.preventDefault(); dropZone.classList.add('dragging'); }));
   ['dragleave', 'drop'].forEach(e => dropZone.addEventListener(e, ev => { ev.preventDefault(); dropZone.classList.remove('dragging'); }));
-  dropZone.addEventListener('drop', ev => { const f = ev.dataTransfer.files[0]; if (f) load(f); });
+  dropZone.addEventListener('drop', ev => { const f = ev.dataTransfer.files; if (f && f.length) load(f); });
   window.addEventListener('dragover', e => e.preventDefault());
   window.addEventListener('drop', e => e.preventDefault());
 
@@ -102,8 +110,10 @@
     err.hidden = true;
     dropZone.classList.add('loading');
     try {
-      const parsed = await TinderParse.readFile(file);
-      parsed.fileInfo = { name: file.name, size: file.size };
+      const list = [...file];
+      const parsed = await TinderParse.readFile(list.length === 1 ? list[0] : list);
+      parsed.fileInfo = list.length === 1 ? { name: list[0].name, size: list[0].size }
+        : { name: `${list.length} files`, size: list.reduce((a, f) => a + f.size, 0) };
       show(parsed, false);
     } catch (e) {
       console.error(e);
@@ -352,7 +362,7 @@
     for (const [k, arr] of Object.entries(extraMonthly)) { const i = peakIdx(arr); tk['x:' + k] = i >= 0 ? `${n(arr.reduce((a, b) => a + b, 0))} in total, the most in ${fullM(i)} (${n(arr[i])}).` : 'Nothing in this period.'; }
 
     // ---------- Hinge: built from matches.json events instead of daily Usage counts ----------
-    if (isHinge()) {
+    if (isHinge() && !data.hingeCsv) {
       const hs = (data.hinge || []).filter(e => e.first && inRange(localDateKey(e.first)));
       const sentLikes = hs.filter(e => e.like), likeMatch = sentLikes.filter(e => e.match);
       const withC = sentLikes.filter(e => e.commented), withoutC = sentLikes.filter(e => !e.commented);
@@ -402,9 +412,47 @@
       if (tk['x:likes_with_a_comment'] && commentBox) tk['x:likes_with_a_comment'] += ` Likes with a comment matched ${Charts.fmtPct(rate(withC))} of the time, vs ${Charts.fmtPct(rate(withoutC))} without.`;
     }
 
+    // ---------- Hinge CSV export: likes, roses, skips, removes and both sides of chats, but no match records ----------
+    if (data.hingeCsv) {
+      const convIn = data.conversations.map(c => ({ ...c, thread: (c.thread || []).filter(m => inRange(localDateKey(m.date))) })).filter(c => c.thread.length);
+      const startedByYou = convIn.filter(c => c.thread[0].dir === 'sent').length;
+      const commentedN = (extraMonthly.likes_with_a_comment || []).reduce((a, b) => a + b, 0);
+      const removesN = (extraMonthly.removes || []).reduce((a, b) => a + b, 0);
+      const perConv = convIn.length ? (msgTotal / convIn.length).toLocaleString(undefined, { maximumFractionDigits: 1 }) : '–';
+      headline = [
+        { label: 'Your like rate', value: pct(totals.likes, swipes), note: `liked ${n(totals.likes)} of ${n(swipes)} profiles` },
+        commentedN ? { label: 'Likes with a comment', value: pct(commentedN, totals.likes), note: `${n(commentedN)} of ${n(totals.likes)} likes` } : null,
+        { label: 'Conversations', value: n(convIn.length), note: convIn.length ? `${pct(startedByYou, convIn.length)} started by you` : 'none in this period' },
+        { label: 'Messages sent by you', value: pct(totals.sent, msgTotal), note: `${n(totals.sent)} sent · ${n(totals.received)} received` },
+        { label: 'Messages per conversation', value: perConv, note: `${n(msgTotal)} messages · ${n(convIn.length)} conversations` },
+      ].filter(Boolean);
+      kpis = [
+        kpis[0],
+        { label: 'Active days', value: pct(activeDays, spanDays), note: `${n(activeDays)} of ${n(spanDays)} days`, icon: 'calendar', c: 'c1' },
+        { label: 'Roses', value: pct(totals.superlikes, totals.likes), note: `${n(totals.superlikes)} of your ${n(totals.likes)} likes`, icon: 'star', c: 'c3' },
+        { label: 'People you removed', value: n(removesN), note: convIn.length ? `vs ${n(convIn.length)} conversations` : 'in this period', icon: 'heart', c: 'c1' },
+      ];
+      charts.swipes = { ...charts.swipes, datasets: [charts.swipes.datasets[0], { ...charts.swipes.datasets[1], label: 'Skips' }] };
+      charts.super = { ...charts.super, datasets: [{ ...charts.super.datasets[0], label: 'Roses' }] };
+      story = story.filter(st => st.icon !== 'heart' && st.icon !== 'trophy').map(st =>
+        st.icon === 'swipe' ? { ...st, text: `of profiles got a like from you. You skipped the other ${pct(totals.passes, swipes)}.` }
+        : st.icon === 'calendar' ? { ...st, text: st.text.replace('swiping days', 'days on Hinge').replace("week's swipes", "week's likes and skips") }
+        : st.icon === 'flame' ? { ...st, text: st.text.replace('swipes on', 'likes and skips on') }
+        : st.icon === 'chat' ? null : st).filter(Boolean);
+      const extra = [];
+      if (convIn.length) extra.push({ icon: 'chat', c: 'c2', big: n(convIn.length), text: `conversations, and you sent the first message in ${pct(startedByYou, convIn.length)} of them` });
+      if (msgTotal) extra.push({ icon: 'spark', c: 'c3', big: pct(totals.sent, msgTotal), text: `of all messages in your chats were sent by you (${n(totals.sent)} sent, ${n(totals.received)} received)` });
+      if (totals.superlikes) extra.push({ icon: 'star', c: 'c1', big: n(totals.superlikes), text: `roses sent, ${pct(totals.superlikes, totals.likes)} of your likes` });
+      story = story.slice(0, 1).concat(extra, story.slice(1)).slice(0, 9);
+      { const i = peakIdx(mVals.map(v => v.likes + v.passes)); tk.swipes = i >= 0 ? `You were most active in ${fullM(i)} (${n(mVals[i].likes + mVals[i].passes)} likes and skips). Overall you liked ${pct(totals.likes, swipes)} of profiles.` : 'No likes or skips in this period.'; }
+      tk.likeRate = tk.likeRate.replace('swiped right', 'liked a profile').replace('No swipes', 'No likes or skips');
+      tk.weekday = tk.weekday.replace('No swipes', 'No likes or skips');
+      { const arr = mVals.map(v => v.superlikes), i = peakIdx(arr); tk.super = i >= 0 ? `You sent ${n(totals.superlikes)} roses, the most in ${fullM(i)} (${n(arr[i])}).` : 'You didn\'t send any roses in this period.'; }
+    }
+
     return {
       isDemo: data.isDemo,
-      swipeWord: isHinge() ? 'Likes' : 'Swipes',
+      swipeWord: data.hingeCsv ? 'Likes + skips' : isHinge() ? 'Likes' : 'Swipes',
       story, takeaways: tk,
       periodLabel,
       sub: curBounds
@@ -523,6 +571,17 @@
 
   // Hinge user.json: { account, profile, preferences, location, devices }
   function hingeChips() {
+    if (data.hingeCsv) {
+      const u = data.user || {}, chips = [];
+      if (u.age) chips.push(['Age', String(u.age)]);
+      const su = u.signup_timestamp && String(u.signup_timestamp).slice(0, 10);
+      if (su && /^\d{4}-\d{2}-\d{2}$/.test(su)) chips.push(['Member since', fmtDate(su)]);
+      if (u.gender || u.gender_identity) chips.push(['Gender', String(u.gender_identity || u.gender)]);
+      if (u.height) { const cm = +u.height; chips.push(['Height', cm > 100 ? `${Math.floor(Math.round(cm / 2.54) / 12)}′${Math.round(cm / 2.54) % 12}″ (${Math.round(cm)} cm)` : String(u.height)]); }
+      if (u.dating_intention) chips.push(['Looking for', String(u.dating_intention)]);
+      if (u.location_country_short) chips.push(['Country', String(u.location_country_short)]);
+      return chips;
+    }
     const u = data.user || {}, p = u.profile || {}, a = u.account || {}, loc = u.location || {};
     const chips = [];
     if (p.age) chips.push(['Age', String(p.age)]);
@@ -560,10 +619,20 @@
     }
     $('moreSection').hidden = !metas.length;
     const h = isHinge();
-    for (const c of BASE_CHARTS) { const fig = $(c.id) && $(c.id).closest('figure'); if (fig) fig.hidden = h && HINGE_HIDE.has(c.key); }
-    const appUsage = $('chOpens').closest('.grid-2');
-    appUsage.hidden = h; if (appUsage.previousElementSibling) appUsage.previousElementSibling.hidden = h;
-    const base = h ? BASE_CHARTS.filter(c => !HINGE_HIDE.has(c.key)).map(c => ({ ...c, ...(HINGE_META[c.key] || {}) })) : BASE_CHARTS;
+    const hide = !h ? new Set() : data.hingeCsv ? HINGE_CSV_HIDE : HINGE_HIDE;
+    const meta = data.hingeCsv ? HINGE_CSV_META : HINGE_META;
+    for (const c of BASE_CHARTS) { const fig = $(c.id) && $(c.id).closest('figure'); if (fig) fig.hidden = hide.has(c.key); }
+    // hide a whole section when every chart in it is hidden (e.g. App usage or Matching)
+    for (const grid of document.querySelectorAll('#dashView .grid-2')) {
+      if (grid.id === 'moreCharts') continue;
+      const kids = [...grid.children];
+      const empty = kids.length > 0 && kids.every(k => k.hidden);
+      grid.hidden = empty;
+      const h2 = grid.previousElementSibling;
+      if (h2 && h2.classList.contains('section-title')) h2.hidden = empty;
+    }
+    for (const a of document.querySelectorAll('#topNav a')) { const t = $(a.getAttribute('href').slice(1)); a.hidden = !!(t && t.hidden); }
+    const base = h ? BASE_CHARTS.filter(c => !hide.has(c.key)).map(c => ({ ...c, ...(meta[c.key] || {}) })) : BASE_CHARTS;
     CHARTS = base.concat(metas);
   }
 
@@ -577,7 +646,12 @@
     const withMsgs = all.filter(c => c.messages.length).length;
     const longest = all.reduce((m, c) => Math.max(m, c.messages.length), 0);
     const ov = computeExportOverview();
-    $('convoSummary').textContent = isHinge()
+    $('convoSummary').textContent = data.hingeCsv
+      ? (all.length
+        ? (() => { const msgsAll = all.reduce((a, c) => a + c.thread.length, 0), mine = all.reduce((a, c) => a + c.messages.length, 0), started = all.filter(c => c.startedByYou).length, longestT = all.reduce((m, c) => Math.max(m, c.thread.length), 0);
+            return `${n(all.length)} conversations · you sent the first message in ${n(started)} (${pct(started, all.length)}) · ${n(mine)} messages sent, ${n(msgsAll - mine)} received · longest: ${n(longestT)} messages. This Hinge export includes both sides of each chat.`; })()
+        : 'Your Hinge export has no conversations.')
+      : isHinge()
       ? (all.length
         ? `${n(all.length)} matches in your Hinge export · ${n(withMsgs)} (${pct(withMsgs, all.length)}) with messages from you · ${n(msgs)} messages sent · longest: ${n(longest)} messages. Hinge's export only includes messages you sent.`
         : 'Your Hinge export has no matches.')
@@ -594,10 +668,12 @@
 
   function drawConvoList() {
     const q = $('convoSearch').value.trim().toLowerCase();
-    const totalMsgs = data.conversations.reduce((s, c) => s + c.messages.length, 0);
-    let list = data.conversations.filter(c => c.messages.length || !q);
-    if (q) list = list.filter(c => c.id.toLowerCase().includes(q) || c.messages.some(m => m.text.toLowerCase().includes(q)));
-    list = list.slice().sort((a, b) => b.messages.length - a.messages.length);
+    // Hinge CSV conversations carry both sides ("thread"); other formats only your messages
+    const msgsOf = c => c.thread || c.messages;
+    const totalMsgs = data.conversations.reduce((s, c) => s + msgsOf(c).length, 0);
+    let list = data.conversations.filter(c => msgsOf(c).length || !q);
+    if (q) list = list.filter(c => c.id.toLowerCase().includes(q) || msgsOf(c).some(m => m.text.toLowerCase().includes(q)));
+    list = list.slice().sort((a, b) => msgsOf(b).length - msgsOf(a).length);
     const host = $('convoList');
     host.replaceChildren();
     if (!list.length) {
@@ -609,9 +685,9 @@
       const s = document.createElement('summary');
       const name = document.createElement('b'); name.textContent = c.id || 'Match';
       const meta = document.createElement('span'); meta.className = 'convo-meta';
-      const first = c.messages[0], last = c.messages[c.messages.length - 1];
-      meta.textContent = c.messages.length
-        ? `${n(c.messages.length)} messages (${pct(c.messages.length, totalMsgs)} of all) · ${fmtDT(first.date, false)} – ${fmtDT(last.date, false)}`
+      const all = msgsOf(c), first = all[0], last = all[all.length - 1];
+      meta.textContent = all.length
+        ? `${n(all.length)} messages (${pct(all.length, totalMsgs)} of all) · ${fmtDT(first.date, false)} – ${fmtDT(last.date, false)}`
         : 'No messages from you';
       s.append(name, meta);
       d.append(s);
@@ -619,14 +695,16 @@
         if (!d.open || d.dataset.filled) return;
         d.dataset.filled = '1';
         const ul = document.createElement('ul'); ul.className = 'msgs';
-        for (const m of c.messages) {
+        for (const m of msgsOf(c)) {
           const li = document.createElement('li');
-          const t = document.createElement('time'); t.textContent = fmtDT(m.date, true);
+          const t = document.createElement('time');
+          t.textContent = (c.thread ? (m.dir === 'received' ? 'Them · ' : 'You · ') : '') + fmtDT(m.date, true);
+          if (m.dir === 'received') li.classList.add('them');
           const KIND = { gif: 'GIF', sticker: 'sticker', song: 'song', tombstone: 'deleted message', swipe_note: 'swipe note' };
           const p = document.createElement('p');
           p.textContent = m.text || `(${KIND[m.kind] || (m.kind ? m.kind.replace(/_/g, ' ') : 'no text')})`;
           if (!m.text) p.className = 'msg-kind';
-          if (q && m.text.toLowerCase().includes(q)) li.className = 'hit';
+          if (q && m.text.toLowerCase().includes(q)) li.classList.add('hit');
           li.append(t, p); ul.append(li);
         }
         d.append(ul);
@@ -642,6 +720,32 @@
 
   // ---------- About this export (always the whole file, ignores the period filter) ----------
   let exportOv = null;
+  // About this export for Hinge's newer CSV export (no match records)
+  function hingeCsvOverview({ first, last, spanText, activeDays, secs, sum }) {
+    const st = data.csvStats || {};
+    const convs = data.conversations, started = convs.filter(c => c.startedByYou).length, theyStarted = convs.length - started;
+    const sent = sum('sent'), recv = sum('received'), likes = sum('likes'), skips = sum('passes');
+    const su = data.user && data.user.signup_timestamp && String(data.user.signup_timestamp).slice(0, 10);
+    const stats = [
+      { label: 'Data covers', value: first ? `${fmtDate(first)} – ${fmtDate(last)}` : '–', note: first ? `${spanText} · ${n(activeDays)} active days` : '', small: true },
+      su && /^\d{4}-\d{2}-\d{2}$/.test(su) ? { label: 'Account created', value: fmtDate(su), note: 'from user.csv', small: true } : null,
+      data.fileInfo ? { label: 'File', value: data.fileInfo.name, note: fmtBytes(data.fileInfo.size), small: true } : null,
+      { label: 'Likes you sent', value: n(likes), note: `${pct(likes, likes + skips)} of profiles · ${n(st.roses || 0)} roses` },
+      { label: 'Skips', value: n(skips), note: `${pct(skips, likes + skips)} of profiles` },
+      { label: 'Likes with a comment', value: n(st.commented || 0), note: likes ? `${pct(st.commented || 0, likes)} of your likes` : '' },
+      { label: 'Conversations', value: n(convs.length), note: convs.length ? `${pct(started, convs.length)} started by you` : '' },
+      { label: 'Messages you sent', value: n(sent), note: `${pct(sent, sent + recv)} of all messages` },
+      { label: 'Messages received', value: n(recv), note: `${pct(recv, sent + recv)} of all messages` },
+      { label: 'People you removed', value: n(st.blocks || 0), note: 'from match_blocks' },
+      st.media ? { label: 'Photos and videos', value: n(st.media), note: 'active in user_media' } : null,
+      st.prompts ? { label: 'Prompts', value: n(st.prompts), note: 'active prompt answers' } : null,
+    ].filter(Boolean);
+    const note = `Hinge's newer export doesn't include match records, so match rate can't be calculated. It does include both sides of every chat: of your ${n(convs.length)} conversations, you sent the first message in ${n(started)} and they did in ${n(theyStarted)}.`;
+    return { total: convs.length, inFile: convs.length, removed: 0, stats, note, listsAll: true, barTitle: 'Who sent the first message',
+      sectionNames: ['user', 'match_likes', 'match_skips', 'match_roses', 'match_blocks', 'chat_message', ...Object.keys(secs)].map(k => k.replace(/_/g, ' ')),
+      bar: convs.length ? [{ label: 'You messaged first', value: started, pct: started / convs.length }, { label: 'They messaged first', value: theyStarted, pct: theyStarted / convs.length }] : [] };
+  }
+
   // About this export for a Hinge file (matches.json events + user.json, media.json, prompts.json …)
   function hingeOverview({ first, last, spanText, activeDays, secs, sum }) {
     const H = data.hinge || [];
@@ -687,7 +791,7 @@
     const msgsInFile = data.conversations.reduce((s, c) => s + c.messages.length, 0);
     const first = dates[0], last = dates[dates.length - 1];
     const spanDays = first ? Math.round((new Date(last) - new Date(first)) / 86400000) + 1 : 0;
-    const activeDays = Object.values(data.days).filter(v => v.opens || v.likes || v.passes).length;
+    const activeDays = Object.values(data.days).filter(v => v.opens || v.likes || v.passes || (isHinge() && (v.sent || v.matches))).length;
     const u = data.user || {};
     const created = u.create_date && /^\d{4}-\d{2}-\d{2}/.test(String(u.create_date)) ? String(u.create_date).slice(0, 10) : null;
     const secs = data.sections || {};
@@ -717,6 +821,7 @@
       photos != null ? { label: 'Photos', value: n(photos), note: 'listed in the file' } : null,
       purchases != null ? { label: 'Purchases', value: n(purchases), note: 'subscriptions and add-ons' } : null,
     ].filter(Boolean);
+    if (data.hingeCsv) return hingeCsvOverview({ first, last, spanText, activeDays, secs, sum });
     if (isHinge()) return hingeOverview({ dates, first, last, spanText, activeDays, secs, sum });
     const sectionNames = ['Usage', 'Messages', 'User', ...Object.keys(secs)];
     const note = total
@@ -736,6 +841,7 @@
       return d;
     }));
     $('ovMatchNote').textContent = ov.note;
+    $('ovBarTitle').textContent = ov.barTitle || 'Where your matches went';
     const colors = ['var(--series-1)', 'var(--series-2)'];
     const bar = $('ovBar');
     bar.replaceChildren(...ov.bar.filter(b => b.value > 0).map((b, i) => {
@@ -754,8 +860,11 @@
       return span;
     }));
     $('ovSections').replaceChildren(...ov.sectionNames.map(s => textEl('span', pretty(s), 'kv-chip')));
-    $('usageCheckTitle').textContent = isHinge() ? 'Event check: every like, match and message in matches.json' : 'Usage check: every daily count in your file';
-    $('usageCheckNote').textContent = isHinge()
+    $('usageCheckTitle').textContent = data.hingeCsv ? 'Event check: every row in your Hinge activity files'
+      : isHinge() ? 'Event check: every like, match and message in matches.json' : 'Usage check: every daily count in your file';
+    $('usageCheckNote').textContent = data.hingeCsv
+      ? 'Row counts straight from the CSV files (match_likes, match_skips, chat_message …), before any period filter. "Unreadable entries" are rows whose timestamp couldn\'t be read.'
+      : isHinge()
       ? 'Counts straight from matches.json, before any period filter. "chats" counts messages you sent; "we_met" counts matches where Hinge asked whether you met.'
       : 'Totals straight from the Usage section, before any period filter. If a number here is lower than you expect, the swipes aren\'t in your export; if it\'s higher than the dashboard shows, check the period filter.';
     const rep = data.usageReport || [];

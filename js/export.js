@@ -296,7 +296,7 @@
           text(ctx, fit(ctx, s.note || '', F(400, 11.5), tw - 24), sx + 12, sy + 68, F(400, 11.5), C.text3);
         });
         let y = pad + gridH + 30;
-        text(ctx, 'Where your matches went', x + pad, y, F(650, 16), C.text);
+        text(ctx, ov.barTitle || 'Where your matches went', x + pad, y, F(650, 16), C.text);
         y += 22;
         noteLines.forEach((l, i) => text(ctx, l, x + pad, y + i * 18, F(400, 13), C.text2));
         y += noteLines.length * 18 + 4;

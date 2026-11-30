@@ -467,6 +467,7 @@ select {
 .convo-meta { color: var(--text-3); font-size: .82rem; }
 .msgs { list-style: none; margin: 0; padding: 4px 14px 14px 28px; display: grid; gap: 8px; }
 .msgs li { background: var(--surface-2); border-radius: 12px; padding: 8px 12px; max-width: 640px; }
+.msgs li.them { background: color-mix(in srgb, var(--brand-a) 10%, var(--surface)); margin-left: 24px; }
 .msgs li.hit { outline: 2px solid color-mix(in srgb, var(--brand-b) 60%, transparent); }
 .msgs time { display: block; font-size: .72rem; color: var(--text-3); margin-bottom: 2px; }
 .msgs p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }

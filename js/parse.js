@@ -6,29 +6,60 @@
   const MAX_JSON = 500 * 1024 * 1024;   // per JSON file inside the export (zip-bomb guard)
   const MAX_FILE = 1024 * 1024 * 1024;  // whole upload; Hinge zips include photos and videos
 
-  async function readFile(file) {
-    if (file.size > MAX_FILE) throw new Error('That file is too large (over 1 GB). Drop just data.json (Tinder) or matches.json (Hinge) instead.');
-    const name = (file.name || '').toLowerCase();
-    if (name.endsWith('.zip') || file.type === 'application/zip') return readZip(file);
-    if (file.size > MAX_JSON) throw new Error('That file is too large to open (over 500 MB).');
-    const raw = parseJSON(await file.text());
-    return detectAndNormalize({ [name || 'file.json']: raw });
+  // Hinge's newer export: CSV tables instead of matches.json (matched by file name at any depth)
+  const HINGE_CSV = ['user', 'registration', 'chat_message', 'chat_voice_note', 'match_likes', 'match_roses', 'match_skips',
+    'match_blocks', 'profile_prompt_answers', 'profile_prompt_polls', 'user_media', 'store_subscription_purchases'];
+  const HINGE_ACTIVITY = ['chat_message', 'match_likes', 'match_roses', 'match_skips', 'match_blocks'];
+  // logs and legal records that aren't about your dating activity (and can hold IPs/devices): not read
+  const SKIP_CSV = /^(app_http_requests|ccpa_report|records_of_consent.*|selfie_verification.*|harm_reports|email_notification_preferences)$/;
+  const ignorable = n => /(^|\/)(__MACOSX\/|\._)/.test(n);
+
+  // Accepts one file (zip, data.json, matches.json, a CSV) or several files picked at once
+  async function readFile(fileOrList) {
+    const list = fileOrList && fileOrList.length !== undefined && !(fileOrList instanceof Blob) ? [...fileOrList] : [fileOrList];
+    if (list.length === 1) {
+      const file = list[0];
+      if (file.size > MAX_FILE) throw new Error('That file is too large (over 1 GB). Drop just data.json (Tinder), or Hinge\'s matches.json or CSV files, instead.');
+      const name = (file.name || '').toLowerCase();
+      if (name.endsWith('.zip') || file.type === 'application/zip') return readZip(file);
+    }
+    const files = {}, csv = {};
+    for (const file of list) {
+      if (file.size > MAX_JSON) throw new Error(`${file.name} is too large to open (over 500 MB).`);
+      const name = (file.name || 'file').toLowerCase();
+      if (name.endsWith('.csv')) (csv[name.replace(/\.csv$/, '')] ||= []).push(await file.text());
+      else if (name.endsWith('.zip')) throw new Error('Drop the zip on its own.');
+      else files[name] = parseJSON(await file.text());
+    }
+    return detectAndNormalize(files, csv);
   }
 
   async function readZip(file) {
     if (!global.JSZip) throw new Error('Could not load the zip reader. Unzip the file and drop data.json (Tinder) or matches.json (Hinge) instead.');
     const zip = await global.JSZip.loadAsync(file);
-    const jsonEntries = Object.values(zip.files).filter(f => !f.dir && /\.json$/i.test(f.name) && !/(^|\/)__MACOSX\//.test(f.name));
-    if (!jsonEntries.length) throw new Error('No data.json (Tinder) or matches.json (Hinge) was found inside that zip file.');
-    const files = {};
-    for (const entry of jsonEntries) {
+    const all = Object.values(zip.files).filter(f => !f.dir && !ignorable(f.name));
+    const files = {}, csv = {};
+    for (const entry of all) {
+      const parts = entry.name.toLowerCase().split('/');
+      const base = parts.pop(), folder = parts.pop() || '';
+      const isJson = base.endsWith('.json'), isCsv = base.endsWith('.csv');
+      if (!isJson && !isCsv) continue;
+      // Hinge's CSV export puts each table in its own folder (match_likes/…csv); use the folder or file name
+      const table = isCsv ? (HINGE_CSV.includes(base.slice(0, -4)) ? base.slice(0, -4) : HINGE_CSV.includes(folder) ? folder : (folder || base.slice(0, -4))) : null;
+      if (isCsv && SKIP_CSV.test(table)) continue;
       // _data.uncompressedSize is JSZip's record of the entry size; check it before inflating
       const size = entry._data && entry._data.uncompressedSize;
       if (size > MAX_JSON) throw new Error(`${entry.name} inside that zip is too large to open.`);
-      const base = entry.name.split('/').pop().toLowerCase();
-      try { files[base] = JSON.parse(await entry.async('string')); } catch (e) { /* skip unreadable JSON */ }
+      const text = await entry.async('string');
+      if (isCsv) (csv[table] ||= []).push(text);
+      else { try { files[base] = JSON.parse(text); } catch (e) { /* skip unreadable JSON */ } }
     }
-    return detectAndNormalize(files);
+    if (!Object.keys(files).length && !Object.keys(csv).length) {
+      // name the file types found (names only; nothing leaves the browser) to help diagnose odd exports
+      const kinds = [...new Set(all.map(f => (f.name.split('.').pop() || '').toLowerCase()).filter(Boolean))].slice(0, 8);
+      throw new Error(`No Tinder or Hinge data was found inside that zip${kinds.length ? ` (it contains .${kinds.join(', .')} files)` : ''}. Expected data.json (Tinder), or matches.json or files like match_likes.csv (Hinge).`);
+    }
+    return detectAndNormalize(files, csv);
   }
 
   function parseJSON(text) {
@@ -40,14 +71,95 @@
   const isTinder = v => v && typeof v === 'object' && !Array.isArray(v) && (v.Usage || v.usage);
   const isHingeMatches = v => Array.isArray(v) && v.some(e => e && typeof e === 'object' && ('like' in e || 'match' in e || 'chats' in e || 'block' in e || 'we_met' in e));
 
-  // files: { lowercased file name -> parsed JSON }
-  function detectAndNormalize(files) {
+  // files: { lowercased file name -> parsed JSON }, csv: { table name -> CSV text }
+  function detectAndNormalize(files, csv = {}) {
+    if (HINGE_ACTIVITY.some(t => t in csv) && !Object.values(files).some(isTinder)) return normalizeHingeCsv(csv);
     const names = Object.keys(files);
     const tinderKey = names.find(k => k === 'data.json' && isTinder(files[k])) || names.find(k => isTinder(files[k]));
     if (tinderKey) return { ...normalize(files[tinderKey]), platform: 'tinder' };
     const hingeKey = names.find(k => k === 'matches.json' && isHingeMatches(files[k])) || names.find(k => isHingeMatches(files[k]));
     if (hingeKey) return normalizeHinge(files, hingeKey);
     throw new Error('This doesn\'t look like a Tinder or Hinge export. Drop the export zip, Tinder\'s data.json or Hinge\'s matches.json.');
+  }
+
+  // ---------- CSV (RFC 4180: quoted fields, doubled quotes, multiline values, CRLF or LF) ----------
+  function parseCSV(text) {
+    const src = String(text).replace(/^﻿/, '');
+    const rows = []; let row = [], field = '', q = false;
+    for (let i = 0; i < src.length; i++) {
+      const c = src[i];
+      if (q) {
+        if (c === '"') { if (src[i + 1] === '"') { field += '"'; i++; } else q = false; }
+        else field += c;
+      } else if (c === '"') q = true;
+      else if (c === ',') { row.push(field); field = ''; }
+      else if (c === '\n' || c === '\r') {
+        if (c === '\r' && src[i + 1] === '\n') i++;
+        row.push(field); field = ''; rows.push(row); row = [];
+      } else field += c;
+    }
+    if (field !== '' || row.length) { row.push(field); rows.push(row); }
+    const head = (rows.shift() || []).map(h => h.trim().toLowerCase());
+    return rows.filter(r => r.some(v => v !== '')).map(r => {
+      const o = {}; head.forEach((h, i) => { if (h) o[h] = r[i] ?? ''; }); return o;
+    });
+  }
+
+  // Hinge's newer CSV export: likes/roses/skips/blocks and both sides of each chat, but no match records
+  function normalizeHingeCsv(csv) {
+    const T = {};
+    for (const [k, texts] of Object.entries(csv)) T[k] = [].concat(texts).flatMap(t => parseCSV(t));
+    const days = {}, extras = { likes_with_a_comment: {}, removes: {}, voice_notes: {} };
+    const usageReport = [];
+    const day = d => d.toISOString().slice(0, 10);
+    const tally = (table, fn) => {
+      const rows = T[table]; if (!rows) return;
+      const r = { key: table, total: 0, days: 0, first: null, last: null, skipped: 0 }, seen = new Set();
+      for (const row of rows) {
+        const d = hingeDate(row.timestamp);
+        if (!d) { r.skipped++; continue; }
+        r.total++; const k = day(d); seen.add(k);
+        if (!r.first || k < r.first) r.first = k; if (!r.last || k > r.last) r.last = k;
+        fn(row, d, k);
+      }
+      r.days = seen.size; usageReport.push(r);
+    };
+    const add = (k, f, by = 1) => { (days[k] ||= blankDay())[f] += by; };
+    const bump = (obj, k) => { obj[k] = (obj[k] || 0) + 1; };
+    let likesN = 0, commented = 0, roses = 0;
+    tally('match_likes', (row, d, k) => { add(k, 'likes'); likesN++; if ((row.comment || '').trim()) { commented++; bump(extras.likes_with_a_comment, k); } });
+    tally('match_roses', (row, d, k) => { add(k, 'likes'); add(k, 'superlikes'); roses++; if ((row.comment || '').trim()) { commented++; bump(extras.likes_with_a_comment, k); } });
+    tally('match_skips', (row, d, k) => add(k, 'passes'));
+    tally('match_blocks', (row, d, k) => bump(extras.removes, k));
+    tally('chat_voice_note', (row, d, k) => bump(extras.voice_notes, k));
+    const threads = new Map();
+    tally('chat_message', (row, d, k) => {
+      const dir = String(row.action || '').toLowerCase() === 'received' ? 'received' : 'sent';
+      add(k, dir === 'sent' ? 'sent' : 'received');
+      const id = row.match_id || '?';
+      if (!threads.has(id)) threads.set(id, []);
+      threads.get(id).push({ text: decodeEntities(String(row.message ?? '')), date: d, dir, kind: '' });
+    });
+    for (const k of Object.keys(extras)) if (!Object.keys(extras[k]).length) delete extras[k];
+    // one conversation per match_id; "messages" holds what you sent (as in the other formats), "thread" both sides
+    let i = 0;
+    const conversations = [...threads.values()].map(t => {
+      t.sort((a, b) => a.date - b.date);
+      return { id: `Conversation ${++i}`, messages: t.filter(m => m.dir === 'sent'), thread: t, startedByYou: t[0].dir === 'sent' };
+    });
+    // user.csv rows are sparse updates over time; the latest non-empty value wins
+    const user = {};
+    for (const row of (T.user || []).slice().sort((a, b) => String(a.timestamp).localeCompare(String(b.timestamp)))) {
+      for (const [k, v] of Object.entries(row)) if (v !== '' && k !== 'timestamp') user[k] = v;
+    }
+    // every other table (prompts, media, purchases, user history …) is shown as-is in "Everything else"
+    const sections = {};
+    const activity = new Set(['user', 'chat_message', 'chat_voice_note', 'match_likes', 'match_roses', 'match_skips', 'match_blocks']);
+    for (const [k, rows] of Object.entries(T)) if (!activity.has(k)) sections[k] = rows;
+    return { platform: 'hinge', hingeCsv: true, days, extras, conversations, user, sections, usageReport, hinge: [],
+      csvStats: { likes: likesN, roses, commented, skips: (T.match_skips || []).length, blocks: (T.match_blocks || []).length,
+        media: (T.user_media || []).filter(r => String(r.active).toLowerCase() !== 'false').length,
+        prompts: (T.profile_prompt_answers || []).filter(r => String(r.active).toLowerCase() !== 'false').length } };
   }
 
   // ---------- Hinge ----------
@@ -236,5 +348,5 @@
     });
   }
 
-  global.TinderParse = { readFile, normalize, normalizeHinge, detectAndNormalize, blankDay };
+  global.TinderParse = { readFile, normalize, normalizeHinge, normalizeHingeCsv, parseCSV, detectAndNormalize, blankDay };
 })(window);

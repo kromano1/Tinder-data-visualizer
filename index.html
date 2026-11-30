@@ -15,7 +15,7 @@
   <meta name="theme-color" content="#7b5cf0">
   <link rel="canonical" href="https://tinder.romanoindustries.com/">
   <link rel="preload" href="fonts/inter-latin-var.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/styles.css?v=30">
+  <link rel="stylesheet" href="css/styles.css?v=32">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='%237b5cf0'/><stop offset='.6' stop-color='%23e3497a'/><stop offset='1' stop-color='%23f0803c'/></linearGradient></defs><rect width='32' height='32' rx='9' fill='url(%23g)'/><path d='M8 22l5-6 4 4 7-9' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>">
 </head>
 <body>
@@ -57,7 +57,7 @@
         </div>
 
         <label id="dropZone" class="drop-zone" for="fileInput">
-          <input id="fileInput" type="file" accept=".json,.zip,application/json,application/zip">
+          <input id="fileInput" type="file" multiple accept=".json,.zip,.csv,application/json,application/zip,text/csv">
           <span class="drop-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24"><path d="M12 16V4m0 0l-5 5m5-5l5 5M4 20h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </span>
@@ -168,7 +168,7 @@
           <p class="muted ov-lede">A summary of the whole data file. This section always covers everything in the file, whatever period is selected above.</p>
           <div class="ov-grid" id="ovGrid"></div>
           <div class="ov-matches">
-            <h3>Where your matches went</h3>
+            <h3 id="ovBarTitle">Where your matches went</h3>
             <p class="muted" id="ovMatchNote"></p>
             <div class="ov-bar" id="ovBar"></div>
             <div class="legend ov-legend" id="ovLegend"></div>
@@ -341,14 +341,14 @@
     </div>
   </footer>
 
-  <script src="js/vendor/chart.umd.js?v=30"></script>
-  <script src="js/vendor/jszip.min.js?v=30"></script>
-  <script src="js/vendor/jspdf.umd.min.js?v=30"></script>
-  <script src="js/parse.js?v=30"></script>
-  <script src="js/demo.js?v=30"></script>
-  <script src="js/charts.js?v=30"></script>
-  <script src="js/export.js?v=30"></script>
-  <script src="js/story.js?v=30"></script>
-  <script src="js/app.js?v=30"></script>
+  <script src="js/vendor/chart.umd.js?v=32"></script>
+  <script src="js/vendor/jszip.min.js?v=32"></script>
+  <script src="js/vendor/jspdf.umd.min.js?v=32"></script>
+  <script src="js/parse.js?v=32"></script>
+  <script src="js/demo.js?v=32"></script>
+  <script src="js/charts.js?v=32"></script>
+  <script src="js/export.js?v=32"></script>
+  <script src="js/story.js?v=32"></script>
+  <script src="js/app.js?v=32"></script>
 </body>
 </html>

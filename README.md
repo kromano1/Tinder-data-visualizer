@@ -40,6 +40,16 @@ matches where they liked you first, matches you messaged, messages per match, re
 export has no passes, app opens or received messages, so those stats are hidden. Timestamps have no time zone
 and are treated as UTC.
 
+### Hinge's newer CSV export
+
+Newer Hinge exports are a zip of folders, one per table, each holding a CSV (plus a text file):
+`match_likes`, `match_roses`, `match_skips`, `match_blocks`, `chat_message`, `chat_voice_note`, `user`,
+`user_media`, `profile_prompt_answers` and others. Tables are found by folder or file name at any depth;
+log and legal tables (`app_http_requests`, `ccpa_report`, consent and selfie-verification records) aren't read.
+This format has skips (so like rate works), roses and both sides of every chat, but no match records, so the
+dashboard shows like rate, comments, conversations, who messaged first and message split instead of match rate.
+You can also pick the CSV files directly instead of the zip.
+
 ## Hosting
 
 There's no build step and no server code. Upload the whole folder (`index.html`, `css/`, `js/`) to any
