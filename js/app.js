@@ -433,7 +433,7 @@
       const hourCount = new Array(24).fill(0);
       for (const l of likesIn) hourCount[l.d.getHours()]++;
       funnel = {
-        likes: likesIn.length, started: startedByYou, theyFirst, conv: convIn.length, noConv: Math.max(0, likesIn.length - startedByYou),
+        likes: likesIn.length, profiles: swipes, started: startedByYou, theyFirst, conv: convIn.length, noConv: Math.max(0, likesIn.length - startedByYou),
         under5: convIn.filter(c => c.thread.length < 5).length, fivePlus: convIn.filter(c => c.thread.length >= 5).length,
         withC: likesIn.filter(l => l.c && !l.rose).length, withoutC: likesIn.filter(l => !l.c && !l.rose).length, roses: likesIn.filter(l => l.rose).length,
         topHours: hourCount.map((c, h) => [h, c]).filter(x => x[1]).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([h, c]) => [hourName(h), c]),
@@ -631,13 +631,16 @@
       top: [
         ['You sent ', [n(f.likes), 'c-likes'], ' likes and started ', [n(f.started), 'c-conv'], ' conversations',
           ...(f.likes ? [' (', [Charts.fmtPct(f.started / f.likes), 'c-conv'], one ? `, about 1 in ${one}).` : ').'] : ['.'])],
-        ['They sent the first message in ', [n(f.theyFirst), 'c-they'], ' more conversations.'],
-        ['In total, you had ', [n(f.conv), 'c-conv'], ' conversations.'],
+        ['They sent the first message in ', [n(f.theyFirst), 'c-they'], ' more conversations',
+          ...(f.conv ? [' (', [Charts.fmtPct(f.theyFirst / f.conv), 'c-they'], ' of all conversations).'] : ['.'])],
+        ['In total, you had ', [n(f.conv), 'c-conv'], ' conversations',
+          ...(f.conv ? ['; ', [n(f.fivePlus), 'c-conv'], ' (', [Charts.fmtPct(f.fivePlus / f.conv), 'c-conv'], ') reached 5 or more messages.'] : ['.'])],
       ],
       likes: [
         ['You sent ', [n(f.withC), 'c-likes'], ' likes with a comment', ...(f.withC + f.withoutC ? [' (', [Charts.fmtPct(f.withC / (f.withC + f.withoutC)), 'c-likes'], ')'] : []),
-          ' and ', [n(f.withoutC), 'c-likes'], ' without one. You also sent ', [n(f.roses), 'c-rose'], f.roses === 1 ? ' rose.' : ' roses.'],
-        ...(f.topHours.length ? [['Hours you sent the most likes:']].concat(f.topHours.map(([h, c], i) => [`${i + 1}. ${h} – `, [n(c), 'c-conv'], ' likes'])) : []),
+          ' and ', [n(f.withoutC), 'c-likes'], ' without one', ...(f.withC + f.withoutC ? [' (', [Charts.fmtPct(f.withoutC / (f.withC + f.withoutC)), 'c-likes'], ')'] : []),
+          '. You also sent ', [n(f.roses), 'c-rose'], f.roses === 1 ? ' rose' : ' roses', ...(f.likes ? [' (', [Charts.fmtPct(f.roses / f.likes), 'c-rose'], ' of everything you sent)'] : []), '.'],
+        ...(f.topHours.length ? [['Hours you sent the most likes:']].concat(f.topHours.map(([h, c], i) => [`${i + 1}. ${h} – `, [n(c), 'c-conv'], ' likes', ...(f.likes ? [' (', [Charts.fmtPct(c / f.likes), 'c-conv'], ')'] : [])])) : []),
       ],
     };
   }

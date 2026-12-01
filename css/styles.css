@@ -350,6 +350,7 @@ select {
 .funnel-svg { width: 100%; height: auto; display: block; overflow: visible; }
 .funnel-label { fill: var(--text-2); font-size: 15px; font-weight: 600; paint-order: stroke; stroke: var(--surface); stroke-width: 5px; stroke-linejoin: round; }
 .funnel-value { fill: var(--text); font-size: 19px; font-weight: 800; }
+.funnel-pct { fill: var(--text-3); font-size: 14px; font-weight: 600; }
 .funnel-link:hover { fill-opacity: .75; }
 .funnel-note { text-align: center; font-size: .8rem; color: var(--text-3); margin: 6px auto 0; max-width: 680px; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .funnel-text .c-likes { color: #5598e7; } :root:not([data-theme="light"]) .funnel-text .c-conv { color: #3fc98f; } :root:not([data-theme="light"]) .funnel-text .c-they { color: #9085e9; } }
