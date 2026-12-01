@@ -55,7 +55,13 @@
     host.replaceChildren();
     for (const g of optionDefs()) {
       const wrap = document.createElement('div'); wrap.className = 'opt-group';
+      // group heading with its own "All" checkbox (checked when every item is, mixed when some are)
+      const head = document.createElement('label'); head.className = 'opt-group-head';
+      const all = document.createElement('input'); all.type = 'checkbox'; all.className = 'opt-all';
+      all.setAttribute('aria-label', `Select all in ${SwipeApp.groupLabel(g.group)}`);
       const h = document.createElement('h4'); h.textContent = SwipeApp.groupLabel(g.group);
+      const hint = document.createElement('span'); hint.className = 'opt-all-hint'; hint.textContent = 'Select all';
+      head.append(all, h, hint);
       const list = document.createElement('div'); list.className = 'opt-list';
       for (const it of g.items) {
         const lab = document.createElement('label'); lab.className = 'opt';
@@ -66,7 +72,17 @@
         lab.append(cb, span);
         list.append(lab);
       }
-      wrap.append(h, list);
+      const items = () => [...list.querySelectorAll('input[type=checkbox]')];
+      const sync = () => {
+        const on = items().filter(c => c.checked).length;
+        all.checked = on === items().length; all.indeterminate = on > 0 && on < items().length;
+        hint.textContent = all.checked ? 'Deselect all' : 'Select all';
+      };
+      all.addEventListener('change', () => { for (const c of items()) c.checked = all.checked; sync(); });
+      list.addEventListener('change', sync);
+      wrap._sync = sync;
+      sync();
+      wrap.append(head, list);
       host.append(wrap);
     }
     if (saved && saved.fmt) {
@@ -77,7 +93,7 @@
 
   function readSelection() {
     const sel = {};
-    for (const cb of $('exportOptions').querySelectorAll('input[type=checkbox]')) sel[cb.value] = cb.checked;
+    for (const cb of $('exportOptions').querySelectorAll('.opt-list input[type=checkbox]')) sel[cb.value] = cb.checked;
     const fmt = document.querySelector('input[name="fmt"]:checked').value;
     return { sel, fmt };
   }
@@ -98,8 +114,8 @@
   $('exportClose').addEventListener('click', close);
   $('exportCancel').addEventListener('click', close);
   dlg.addEventListener('click', e => { if (e.target === dlg) close(); }); // click on backdrop
-  $('optAll').addEventListener('click', () => $('exportOptions').querySelectorAll('input').forEach(i => { i.checked = true; }));
-  $('optNone').addEventListener('click', () => $('exportOptions').querySelectorAll('input').forEach(i => { i.checked = false; }));
+  $('optAll').addEventListener('click', () => { $('exportOptions').querySelectorAll('.opt-list input').forEach(i => { i.checked = true; }); $('exportOptions').querySelectorAll('.opt-group').forEach(g => g._sync && g._sync()); });
+  $('optNone').addEventListener('click', () => { $('exportOptions').querySelectorAll('.opt-list input').forEach(i => { i.checked = false; }); $('exportOptions').querySelectorAll('.opt-group').forEach(g => g._sync && g._sync()); });
   $('exportGo').addEventListener('click', async () => {
     const { sel, fmt } = readSelection();
     save({ sel, fmt });

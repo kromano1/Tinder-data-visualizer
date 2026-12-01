@@ -558,7 +558,11 @@ select {
 .opt-head h3 { font-size: .78rem; text-transform: uppercase; letter-spacing: .08em; color: var(--text-3); font-weight: 700; }
 .opt-links { font-size: .85rem; color: var(--text-3); }
 .opt-groups { display: grid; gap: 14px; }
-.opt-group h4 { margin: 0 0 6px; font-size: .9rem; font-weight: 650; }
+.opt-group h4 { margin: 0; font-size: .9rem; font-weight: 650; }
+.opt-group-head { display: flex; align-items: center; gap: 10px; padding: 6px 8px; margin-bottom: 2px; border-radius: 10px; cursor: pointer; border-bottom: 1px solid var(--border); }
+.opt-group-head:hover { background: var(--surface-2); }
+.opt-group-head input { width: 17px; height: 17px; margin: 0; accent-color: var(--brand-b); flex: none; }
+.opt-all-hint { margin-left: auto; font-size: .8rem; color: var(--brand-a); font-weight: 600; }
 .opt-list { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; }
 .opt { display: flex; gap: 10px; align-items: flex-start; padding: 7px 8px; border-radius: 10px; cursor: pointer; font-size: .9rem; }
 .opt:hover { background: var(--surface-2); }
