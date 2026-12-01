@@ -127,8 +127,9 @@
     const add = (k, f, by = 1) => { (days[k] ||= blankDay())[f] += by; };
     const bump = (obj, k) => { obj[k] = (obj[k] || 0) + 1; };
     let likesN = 0, commented = 0, roses = 0;
-    tally('match_likes', (row, d, k) => { add(k, 'likes'); likesN++; if ((row.comment || '').trim()) { commented++; bump(extras.likes_with_a_comment, k); } });
-    tally('match_roses', (row, d, k) => { add(k, 'likes'); add(k, 'superlikes'); roses++; if ((row.comment || '').trim()) { commented++; bump(extras.likes_with_a_comment, k); } });
+    const likeLog = []; // every like/rose with its time and whether it had a comment (for the funnel and like hours)
+    tally('match_likes', (row, d, k) => { add(k, 'likes'); likesN++; const c = !!(row.comment || '').trim(); likeLog.push({ d, c, rose: false }); if (c) { commented++; bump(extras.likes_with_a_comment, k); } });
+    tally('match_roses', (row, d, k) => { add(k, 'likes'); add(k, 'superlikes'); roses++; const c = !!(row.comment || '').trim(); likeLog.push({ d, c, rose: true }); if (c) { commented++; bump(extras.likes_with_a_comment, k); } });
     tally('match_skips', (row, d, k) => add(k, 'passes'));
     tally('match_blocks', (row, d, k) => bump(extras.removes, k));
     tally('chat_voice_note', (row, d, k) => bump(extras.voice_notes, k));
@@ -156,7 +157,7 @@
     const sections = {};
     const activity = new Set(['user', 'chat_message', 'chat_voice_note', 'match_likes', 'match_roses', 'match_skips', 'match_blocks']);
     for (const [k, rows] of Object.entries(T)) if (!activity.has(k)) sections[k] = rows;
-    return { platform: 'hinge', hingeCsv: true, days, extras, conversations, user, sections, usageReport, hinge: [],
+    return { platform: 'hinge', hingeCsv: true, days, extras, conversations, user, sections, usageReport, hinge: [], likeLog,
       csvStats: { likes: likesN, roses, commented, skips: (T.match_skips || []).length, blocks: (T.match_blocks || []).length,
         media: (T.user_media || []).filter(r => String(r.active).toLowerCase() !== 'false').length,
         prompts: (T.profile_prompt_answers || []).filter(r => String(r.active).toLowerCase() !== 'false').length } };

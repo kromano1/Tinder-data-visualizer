@@ -49,6 +49,10 @@ log and legal tables (`app_http_requests`, `ccpa_report`, consent and selfie-ver
 This format has skips (so like rate works), roses and both sides of every chat, but no match records, so the
 dashboard shows like rate, comments, conversations, who messaged first and message split instead of match rate.
 You can also pick the CSV files directly instead of the zip.
+For this format there's also a "Your Hinge funnel" section: likes sent → conversations you started (or no
+conversation), conversations where they messaged first, and how many ran to 5+ messages, plus likes with and
+without a comment, roses and the hours you sent the most likes. Conversation rate = conversations you started ÷
+likes sent; Hinge's export doesn't link likes to conversations, so they're split by who sent the first message.
 
 ## Hosting
 

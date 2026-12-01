@@ -329,6 +329,7 @@
     const hourName = h => h === 0 ? '12 am' : h < 12 ? `${h} am` : h === 12 ? '12 pm' : `${h - 12} pm`;
     const mMatches = mVals.map(v => v.matches);
     let story = [];
+    let funnel = null;
     if (M && totals.likes) story.push({ icon: 'heart', c: 'c2', big: `1 in ${n(Math.max(1, Math.round(totals.likes / M)))}`, text: 'of your likes turned into a match' });
     if (swipes) story.push({ icon: 'swipe', c: 'c1', big: pct(totals.likes, swipes), text: `of profiles got a right swipe from you. You passed on the other ${pct(totals.passes, swipes)}.` });
     const wdTop = peakIdx(wdAvg);
@@ -420,12 +421,26 @@
       const removesN = (extraMonthly.removes || []).reduce((a, b) => a + b, 0);
       const perConv = convIn.length ? (msgTotal / convIn.length).toLocaleString(undefined, { maximumFractionDigits: 1 }) : '–';
       headline = [
+        { label: 'Conversation rate', value: pct(startedByYou, totals.likes), note: `${n(startedByYou)} conversations you started from ${n(totals.likes)} likes` },
         { label: 'Your like rate', value: pct(totals.likes, swipes), note: `liked ${n(totals.likes)} of ${n(swipes)} profiles` },
+        { label: 'Conversations', value: n(convIn.length), note: convIn.length ? `${n(convIn.length - startedByYou)} where they messaged first` : 'none in this period' },
         commentedN ? { label: 'Likes with a comment', value: pct(commentedN, totals.likes), note: `${n(commentedN)} of ${n(totals.likes)} likes` } : null,
-        { label: 'Conversations', value: n(convIn.length), note: convIn.length ? `${pct(startedByYou, convIn.length)} started by you` : 'none in this period' },
         { label: 'Messages sent by you', value: pct(totals.sent, msgTotal), note: `${n(totals.sent)} sent · ${n(totals.received)} received` },
-        { label: 'Messages per conversation', value: perConv, note: `${n(msgTotal)} messages · ${n(convIn.length)} conversations` },
       ].filter(Boolean);
+      // ---- funnel: likes -> conversations you started / they started -> how long they ran ----
+      const likesIn = (data.likeLog || []).filter(l => inRange(localDateKey(l.d)));
+      const theyFirst = convIn.length - startedByYou;
+      const hourCount = new Array(24).fill(0);
+      for (const l of likesIn) hourCount[l.d.getHours()]++;
+      funnel = {
+        likes: likesIn.length, started: startedByYou, theyFirst, conv: convIn.length, noConv: Math.max(0, likesIn.length - startedByYou),
+        under5: convIn.filter(c => c.thread.length < 5).length, fivePlus: convIn.filter(c => c.thread.length >= 5).length,
+        withC: likesIn.filter(l => l.c && !l.rose).length, withoutC: likesIn.filter(l => !l.c && !l.rose).length, roses: likesIn.filter(l => l.rose).length,
+        topHours: hourCount.map((c, h) => [h, c]).filter(x => x[1]).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([h, c]) => [hourName(h), c]),
+      };
+      // keep the banner's comment share consistent with the funnel (likes only; roses are counted separately)
+      const cBox = headline.find(x => x.label === 'Likes with a comment');
+      if (cBox) { const t = funnel.withC + funnel.withoutC; cBox.value = pct(funnel.withC, t); cBox.note = `${n(funnel.withC)} of ${n(t)} likes`; }
       kpis = [
         kpis[0],
         { label: 'Active days', value: pct(activeDays, spanDays), note: `${n(activeDays)} of ${n(spanDays)} days`, icon: 'calendar', c: 'c1' },
@@ -452,6 +467,7 @@
 
     return {
       isDemo: data.isDemo,
+      funnel,
       swipeWord: data.hingeCsv ? 'Likes + skips' : isHinge() ? 'Likes' : 'Swipes',
       story, takeaways: tk,
       periodLabel,
@@ -492,6 +508,7 @@
       `<div class="card kpi"><div class="kpi-top"><span class="kpi-icon ${k.c}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[k.icon]}</svg></span>` +
       `<span class="kpi-label">${esc(k.label)}</span></div><div class="kpi-value">${esc(k.value)}</div><div class="kpi-note">${esc(k.note)}</div></div>`).join('');
 
+    renderFunnel(view.funnel);
     $('story').innerHTML = view.story.map((st, i) =>
       `<div class="story-card ${st.c}"><button class="icon-btn card-save" type="button" data-i="${i}" aria-label="Save this card as an image" title="Save as image"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><span class="kpi-icon ${st.c}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[st.icon]}</svg></span>` +
       `<div class="story-big">${esc(st.big)}</div><p class="story-text">${esc(st.text)}</p></div>`).join('');
@@ -598,6 +615,46 @@
     return chips;
   }
 
+  // ---------- Hinge funnel ----------
+  // sentence parts: plain strings, or [text, className] for highlighted numbers
+  function para(parts) {
+    const p = document.createElement('p');
+    for (const x of parts) {
+      if (typeof x === 'string') p.append(x);
+      else { const b = document.createElement('b'); b.className = x[1]; b.textContent = x[0]; p.append(b); }
+    }
+    return p;
+  }
+  function funnelSentences(f) {
+    const one = f.started ? Math.max(1, Math.round(f.likes / f.started)) : 0;
+    return {
+      top: [
+        ['You sent ', [n(f.likes), 'c-likes'], ' likes and started ', [n(f.started), 'c-conv'], ' conversations',
+          ...(f.likes ? [' (', [Charts.fmtPct(f.started / f.likes), 'c-conv'], one ? `, about 1 in ${one}).` : ').'] : ['.'])],
+        ['They sent the first message in ', [n(f.theyFirst), 'c-they'], ' more conversations.'],
+        ['In total, you had ', [n(f.conv), 'c-conv'], ' conversations.'],
+      ],
+      likes: [
+        ['You sent ', [n(f.withC), 'c-likes'], ' likes with a comment', ...(f.withC + f.withoutC ? [' (', [Charts.fmtPct(f.withC / (f.withC + f.withoutC)), 'c-likes'], ')'] : []),
+          ' and ', [n(f.withoutC), 'c-likes'], ' without one. You also sent ', [n(f.roses), 'c-rose'], f.roses === 1 ? ' rose.' : ' roses.'],
+        ...(f.topHours.length ? [['Hours you sent the most likes:']].concat(f.topHours.map(([h, c], i) => [`${i + 1}. ${h} – `, [n(c), 'c-conv'], ' likes'])) : []),
+      ],
+    };
+  }
+  // header links only for sections that are showing
+  function updateNav() {
+    for (const a of document.querySelectorAll('#topNav a')) { const t = $(a.getAttribute('href').slice(1)); a.hidden = !!(t && t.closest('[hidden]')); }
+  }
+  function renderFunnel(f) {
+    $('funnelSection').hidden = !f;
+    updateNav();
+    if (!f) return;
+    const s = funnelSentences(f);
+    $('funnelText').replaceChildren(...s.top.map(para));
+    $('funnelLikes').replaceChildren(...s.likes.map(para));
+    Funnel.renderSVG($('funnelChart'), f);
+  }
+
   // ---------- Extra usage charts (any series Tinder adds that we don't chart by name) ----------
   function buildExtraCharts() {
     const host = $('moreCharts');
@@ -631,7 +688,7 @@
       const h2 = grid.previousElementSibling;
       if (h2 && h2.classList.contains('section-title')) h2.hidden = empty;
     }
-    for (const a of document.querySelectorAll('#topNav a')) { const t = $(a.getAttribute('href').slice(1)); a.hidden = !!(t && t.hidden); }
+    updateNav();
     const base = h ? BASE_CHARTS.filter(c => !hide.has(c.key)).map(c => ({ ...c, ...(meta[c.key] || {}) })) : BASE_CHARTS;
     CHARTS = base.concat(metas);
   }
@@ -1054,5 +1111,5 @@
     if (b && view) ExportReport.saveStoryCard(view.story[+b.dataset.i], +b.dataset.i);
   });
 
-  window.SwipeApp = { getView: () => view, get CHARTS() { return CHARTS; }, ICONS, groupLabel };
+  window.SwipeApp = { getView: () => view, get CHARTS() { return CHARTS; }, ICONS, groupLabel, funnelSentences };
 })();

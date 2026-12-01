@@ -338,6 +338,24 @@ select {
 .takeaway:empty { display: none; }
 .takeaway + .muted { margin-top: 6px; font-size: .8rem; color: var(--text-3); }
 
+/* ---------- Hinge funnel ---------- */
+.funnel-card { padding: 26px 28px; }
+.funnel-text { text-align: center; font-size: 1.12rem; line-height: 1.6; max-width: 760px; margin: 0 auto; }
+.funnel-text p { margin: 0 0 10px; }
+.funnel-text b { font-weight: 750; }
+.funnel-text .c-likes { color: #2a78d6; } .funnel-text .c-conv { color: #149a6a; } .funnel-text .c-they { color: #6a4ee0; }
+.funnel-text .c-rose { color: var(--brand-b); }
+.funnel-text ol { list-style: none; padding: 0; margin: 4px 0 0; }
+.funnel-chart { margin: 22px 0 18px; }
+.funnel-svg { width: 100%; height: auto; display: block; overflow: visible; }
+.funnel-label { fill: var(--text-2); font-size: 15px; font-weight: 600; paint-order: stroke; stroke: var(--surface); stroke-width: 5px; stroke-linejoin: round; }
+.funnel-value { fill: var(--text); font-size: 19px; font-weight: 800; }
+.funnel-link:hover { fill-opacity: .75; }
+.funnel-note { text-align: center; font-size: .8rem; color: var(--text-3); margin: 6px auto 0; max-width: 680px; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .funnel-text .c-likes { color: #5598e7; } :root:not([data-theme="light"]) .funnel-text .c-conv { color: #3fc98f; } :root:not([data-theme="light"]) .funnel-text .c-they { color: #9085e9; } }
+:root[data-theme="dark"] .funnel-text .c-likes { color: #5598e7; } :root[data-theme="dark"] .funnel-text .c-conv { color: #3fc98f; } :root[data-theme="dark"] .funnel-text .c-they { color: #9085e9; }
+@media (max-width: 560px) { .funnel-card { padding: 18px 14px; } .funnel-text { font-size: 1rem; } }
+
 /* ---------- Your story ---------- */
 .story-head { display: flex; align-items: center; gap: 14px; }
 .story-head .section-title { flex: 1; }

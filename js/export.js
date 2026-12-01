@@ -25,6 +25,7 @@
     return [
       { group: 'Summary', items: [
         { key: 'profile', label: 'Profile details', hint: 'Age, gender, city, age filter', def: false },
+        ...((SwipeApp.getView() || {}).funnel ? [{ key: 'funnel', label: 'Your Hinge funnel', hint: 'Likes to conversations, as a flow chart' }] : []),
         { key: 'story', label: 'Your story', hint: 'Highlights in plain English' },
         { key: 'kpis', label: 'Overview stats', hint: 'Matches, swipes, rates and more' },
         { key: 'exportOv', label: 'About this export', hint: 'Date range, matches kept vs removed' },
@@ -325,6 +326,55 @@
     };
   }
 
+  // ---------- Hinge funnel: centered sentences with colored numbers, then the flow chart ----------
+  const RUN_COLOR = { 'c-likes': '#2a78d6', 'c-conv': '#149a6a', 'c-they': '#6a4ee0', 'c-rose': '#e3497a' };
+  // lay out a sentence (strings and [text, class] parts) into centered lines of colored word runs
+  function richLines(parts, size, maxW) {
+    const meas = document.createElement('canvas').getContext('2d');
+    const words = [];
+    for (const p of parts) {
+      const [t, cls] = typeof p === 'string' ? [p, null] : p;
+      for (const w of t.split(/(\s+)/)) if (w) words.push({ t: w, cls });
+    }
+    const lines = []; let line = [], lw = 0;
+    for (const w of words) {
+      meas.font = F(w.cls ? 750 : 450, size);
+      const ww = meas.measureText(w.t).width;
+      if (lw + ww > maxW && line.length && w.t.trim()) { lines.push({ runs: line, w: lw }); line = []; lw = 0; if (!w.t.trim()) continue; }
+      line.push({ ...w, ww }); lw += ww;
+    }
+    if (line.length) lines.push({ runs: line, w: lw });
+    return lines;
+  }
+  function drawRich(ctx, lines, cx, y, size, lh) {
+    lines.forEach((ln, i) => {
+      let x = cx - ln.w / 2;
+      for (const r of ln.runs) {
+        ctx.font = F(r.cls ? 750 : 450, size); ctx.fillStyle = r.cls ? RUN_COLOR[r.cls] : C.text; ctx.textAlign = 'left';
+        ctx.fillText(r.t, x, y + i * lh); x += r.ww;
+      }
+    });
+  }
+  function funnelRow(f) {
+    const pad = 28, iw = CW - pad * 2, size = 16, lh = 25, chartH = 380;
+    const s = SwipeApp.funnelSentences(f);
+    const top = s.top.map(p => richLines(p, size, iw)), likes = s.likes.map(p => richLines(p, size, iw));
+    const block = arr => arr.reduce((a, l) => a + l.length * lh + 8, 0);
+    const h = pad + block(top) + 24 + chartH + 24 + block(likes) + pad - 8;
+    return {
+      h,
+      draw(ctx) {
+        card(ctx, P, 0, CW, h);
+        let y = pad + size;
+        for (const l of top) { drawRich(ctx, l, P + CW / 2, y, size, lh); y += l.length * lh + 8; }
+        y += 8;
+        Funnel.drawCanvas(ctx, f, P + pad + 10, y, iw - 20, chartH, F, C.text, C.text2);
+        y += chartH + 24 + size;
+        for (const l of likes) { drawRich(ctx, l, P + CW / 2, y, size, lh); y += l.length * lh + 8; }
+      },
+    };
+  }
+
   function storyRow(story) {
     const cols = 3, gap = 14, pad = 20;
     const tw = (CW - gap * (cols - 1)) / cols;
@@ -506,6 +556,7 @@
 
   function buildRows(view, sel, scale) {
     const rows = [headerRow(view, sel.profile)];
+    if (sel.funnel && view.funnel) rows.push(sectionRow('Your Hinge funnel'), funnelRow(view.funnel));
     if (sel.story && view.story.length) rows.push(sectionRow('Your story'), storyRow(view.story));
     if (sel.kpis) rows.push(sectionRow('Overview'), kpiRow(view.kpis));
     if (sel.exportOv && view.exportOv) rows.push(sectionRow('About this export'), exportOvRow(view.exportOv));
