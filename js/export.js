@@ -25,7 +25,7 @@
     return [
       { group: 'Summary', items: [
         { key: 'profile', label: 'Profile details', hint: 'Age, gender, city, age filter', def: false },
-        ...((SwipeApp.getView() || {}).funnel ? [{ key: 'funnel', label: 'Your Hinge funnel', hint: 'Likes to conversations, as a flow chart' }] : []),
+        ...((SwipeApp.getView() || {}).funnel ? [{ key: 'funnel', label: SwipeApp.funnelSentences(SwipeApp.getView().funnel).title, hint: 'Your likes as a flow chart' }] : []),
         { key: 'story', label: 'Your story', hint: 'Highlights in plain English' },
         { key: 'kpis', label: 'Overview stats', hint: 'Matches, swipes, rates and more' },
         { key: 'exportOv', label: 'About this export', hint: 'Date range, matches kept vs removed' },
@@ -374,14 +374,14 @@
         for (const l of likes) { drawRich(ctx, l, P + CW / 2, y, size, lh); y += l.length * lh + 8; }
         if (hoursH) {
           y += 14;
-          text(ctx, 'HOURS YOU SENT THE MOST LIKES', P + CW / 2, y, F(700, 12), C.text3, 'center');
+          text(ctx, s.hoursTitle.toUpperCase(), P + CW / 2, y, F(700, 12), C.text3, 'center');
           const bw = 170, gap = 12, n3 = s.hours.length, x0 = P + CW / 2 - (n3 * bw + (n3 - 1) * gap) / 2;
           s.hours.forEach((hh, i) => {
             const bx = x0 + i * (bw + gap), by = y + 12;
             rr(ctx, bx, by, bw, 64, 12); ctx.fillStyle = C.pill; ctx.fill();
             text(ctx, `#${i + 1}`, bx + bw / 2, by + 17, F(700, 11), C.text3, 'center');
             text(ctx, hh.hour, bx + bw / 2, by + 39, F(800, 19), C.text, 'center');
-            text(ctx, `${hh.count.toLocaleString()} likes${hh.pct ? ' · ' + hh.pct : ''}`, bx + bw / 2, by + 56, F(500, 12), C.text2, 'center');
+            text(ctx, `${hh.count.toLocaleString()} ${s.hoursUnit}${hh.pct ? ' · ' + hh.pct : ''}`, bx + bw / 2, by + 56, F(500, 12), C.text2, 'center');
           });
         }
       },
@@ -569,7 +569,7 @@
 
   function buildRows(view, sel, scale) {
     const rows = [headerRow(view, sel.profile)];
-    if (sel.funnel && view.funnel) rows.push(sectionRow('Your Hinge funnel'), funnelRow(view.funnel));
+    if (sel.funnel && view.funnel) rows.push(sectionRow(SwipeApp.funnelSentences(view.funnel).title), funnelRow(view.funnel));
     if (sel.story && view.story.length) rows.push(sectionRow('Your story'), storyRow(view.story));
     if (sel.kpis) rows.push(sectionRow('Overview'), kpiRow(view.kpis));
     if (sel.exportOv && view.exportOv) rows.push(sectionRow('About this export'), exportOvRow(view.exportOv));

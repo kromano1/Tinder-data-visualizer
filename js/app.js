@@ -362,6 +362,21 @@
     { const arr = mVals.map(v => v.opens), i = peakIdx(arr); tk.opens = i >= 0 ? `You opened the app ${n(totals.opens)} times, the most in ${fullM(i)} (${n(arr[i])}).` : 'No app opens in this period.'; }
     for (const [k, arr] of Object.entries(extraMonthly)) { const i = peakIdx(arr); tk['x:' + k] = i >= 0 ? `${n(arr.reduce((a, b) => a + b, 0))} in total, the most in ${fullM(i)} (${n(arr[i])}).` : 'Nothing in this period.'; }
 
+    // ---------- Tinder funnel: likes -> matches -> matches you messaged -> how long your side ran ----------
+    if (!isHinge()) {
+      const messaged = Math.min(withMsgs.length, totals.matches);
+      const topHrs = hours.map((c, h) => [h, c]).filter(x => x[1]).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([h, c]) => [hourName(h), c]);
+      funnel = {
+        kind: 'tinder', likes: totals.likes, profiles: swipes, passes: totals.passes, superlikes: totals.superlikes,
+        matches: totals.matches, noMatch: Math.max(0, totals.likes - totals.matches),
+        messaged, notMessaged: Math.max(0, totals.matches - messaged),
+        under5: withMsgs.filter(c => c.messages.length < 5).length, fivePlus: withMsgs.filter(c => c.messages.length >= 5).length,
+        topHours: topHrs, hourTotal: sentMsgs.length,
+      };
+      // keep the length split consistent with "You messaged" if the Messages section has more chats than Usage has matches
+      if (funnel.under5 + funnel.fivePlus > messaged) { const r = messaged / (funnel.under5 + funnel.fivePlus); funnel.fivePlus = Math.round(funnel.fivePlus * r); funnel.under5 = messaged - funnel.fivePlus; }
+    }
+
     // ---------- Hinge: built from matches.json events instead of daily Usage counts ----------
     if (isHinge() && !data.hingeCsv) {
       const hs = (data.hinge || []).filter(e => e.first && inRange(localDateKey(e.first)));
@@ -433,7 +448,7 @@
       const hourCount = new Array(24).fill(0);
       for (const l of likesIn) hourCount[l.d.getHours()]++;
       funnel = {
-        likes: likesIn.length, profiles: swipes, started: startedByYou, theyFirst, conv: convIn.length, noConv: Math.max(0, likesIn.length - startedByYou),
+        kind: 'hinge', likes: likesIn.length, profiles: swipes, started: startedByYou, theyFirst, conv: convIn.length, noConv: Math.max(0, likesIn.length - startedByYou),
         under5: convIn.filter(c => c.thread.length < 5).length, fivePlus: convIn.filter(c => c.thread.length >= 5).length,
         withC: likesIn.filter(l => l.c && !l.rose).length, withoutC: likesIn.filter(l => !l.c && !l.rose).length, roses: likesIn.filter(l => l.rose).length,
         topHours: hourCount.map((c, h) => [h, c]).filter(x => x[1]).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([h, c]) => [hourName(h), c]),
@@ -626,8 +641,31 @@
     return p;
   }
   function funnelSentences(f) {
+    if (f.kind === 'tinder') {
+      const one = f.matches ? Math.max(1, Math.round(f.likes / f.matches)) : 0;
+      return {
+        title: 'Your Tinder funnel',
+        note: 'Likes and matches come from Usage. Messages come from the Messages section, which only lists matches that still exist, so "You messaged" can be a little low. Message lengths count the messages you sent.',
+        top: [
+          ['You sent ', [n(f.likes), 'c-likes'], ' likes and got ', [n(f.matches), 'c-conv'], ' matches',
+            ...(f.likes ? [' (', [Charts.fmtPct(f.matches / f.likes), 'c-conv'], one ? `, about 1 in ${one}).` : ').'] : ['.'])],
+          ['You messaged ', [n(f.messaged), 'c-they'], ' of them', ...(f.matches ? [' (', [Charts.fmtPct(f.messaged / f.matches), 'c-they'], ')'] : []),
+            '; ', [n(f.notMessaged), 'c-they'], ' have no message from you in your export.'],
+          ...(f.messaged ? [[[n(f.fivePlus), 'c-conv'], ' of those chats (', [Charts.fmtPct(f.fivePlus / f.messaged), 'c-conv'], ') reached 5 or more of your messages.']] : []),
+        ],
+        likes: [
+          ['You liked ', [Charts.fmtPct(f.profiles ? f.likes / f.profiles : 0), 'c-likes'], ' of the profiles you saw (', [n(f.likes), 'c-likes'], ' likes, ', [n(f.passes), 'c-likes'], ' passes). You sent ',
+            [n(f.superlikes), 'c-rose'], f.superlikes === 1 ? ' Super Like' : ' Super Likes', ...(f.likes ? [' (', [Charts.fmtPct(f.superlikes / f.likes), 'c-rose'], ' of your likes)'] : []), '.'],
+        ],
+        hoursTitle: 'Hours you sent the most messages', hoursUnit: 'messages',
+        hours: f.topHours.map(([h, c]) => ({ hour: h, count: c, pct: f.hourTotal ? Charts.fmtPct(c / f.hourTotal) : '' })),
+      };
+    }
     const one = f.started ? Math.max(1, Math.round(f.likes / f.started)) : 0;
     return {
+      title: 'Your Hinge funnel',
+      note: 'Hinge\'s export doesn\'t link likes to conversations, so conversations are split by who sent the first message. "Conversation rate" is conversations you started ÷ likes you sent.',
+      hoursTitle: 'Hours you sent the most likes', hoursUnit: 'likes',
       top: [
         ['You sent ', [n(f.likes), 'c-likes'], ' likes and started ', [n(f.started), 'c-conv'], ' conversations',
           ...(f.likes ? [' (', [Charts.fmtPct(f.started / f.likes), 'c-conv'], one ? `, about 1 in ${one}).` : ').'] : ['.'])],
@@ -653,6 +691,9 @@
     updateNav();
     if (!f) return;
     const s = funnelSentences(f);
+    $('sec-funnel').textContent = s.title;
+    $('funnelNote').textContent = s.note;
+    document.querySelector('#topNav a[href="#sec-funnel"]').textContent = 'Funnel';
     $('funnelText').replaceChildren(...s.top.map(para));
     $('funnelLikes').replaceChildren(...s.likes.map(para));
     // top hours as a compact row of three boxes
@@ -660,12 +701,12 @@
     hours.replaceChildren();
     hours.hidden = !s.hours.length;
     if (s.hours.length) {
-      hours.append(textEl('p', 'Hours you sent the most likes', 'fh-title'));
+      hours.append(textEl('p', s.hoursTitle, 'fh-title'));
       const row = document.createElement('div'); row.className = 'fh-row';
       s.hours.forEach((x, i) => {
         const d = document.createElement('div'); d.className = 'fh';
-        d.append(textEl('span', `#${i + 1}`, 'fh-rank'), textEl('span', x.hour, 'fh-hour'), textEl('span', `${n(x.count)} likes`, 'fh-count'));
-        if (x.pct) d.append(textEl('span', `${x.pct} of likes`, 'fh-pct'));
+        d.append(textEl('span', `#${i + 1}`, 'fh-rank'), textEl('span', x.hour, 'fh-hour'), textEl('span', `${n(x.count)} ${s.hoursUnit}`, 'fh-count'));
+        if (x.pct) d.append(textEl('span', x.pct, 'fh-pct'));
         row.append(d);
       });
       hours.append(row);

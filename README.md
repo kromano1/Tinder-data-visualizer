@@ -31,6 +31,13 @@ visitor's browser: the export file is read locally with JavaScript and is never 
 It accepts either the `.zip` Tinder emails you or the `data.json` file inside it.
 A **Try it with sample data** button shows a demo with generated data.
 
+## Funnel
+
+Tinder exports get a "Your Tinder funnel" section: likes sent → match / no match → you messaged / no
+message → under 5 / 5+ of your messages, with percentages, a sentence summary, like rate, passes, Super Likes
+and the hours you send the most messages (Tinder doesn't record swipe times). Small stages get a minimum
+thickness so they stay visible. Hinge's CSV export gets the same section built from conversations.
+
 ## Hinge
 
 Drop Hinge's export zip (or just `matches.json` from it). Hinge exports one entry per person with optional

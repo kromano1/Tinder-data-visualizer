@@ -1,4 +1,4 @@
-/* "Your Hinge funnel": a flow chart from likes sent to conversations and how long they ran.
+/* "Your funnel": a flow chart from likes sent to matches/conversations and how long they ran (Tinder or Hinge).
    One layout feeds both the on-page SVG and the canvas used for PDF/JPEG exports. */
 (function (global) {
   'use strict';
@@ -9,86 +9,102 @@
     likes: '#2a78d6', they: '#7b5cf0', conv: '#1baf7a', none: '#d03b3b', short: '#6fcf9f', long: '#0b8a4a',
   };
 
-  // f: { likes, started, theyFirst, conv, noConv, under5, fivePlus }
+  // Columns of nodes and the flows between them, for Tinder (likes → matches → messaged → length)
+  // or Hinge's CSV export (likes / they messaged first → conversations → length).
+  function spec(f, compact) {
+    const P = (a, b) => (b ? fmtPct(a / b) : '');
+    const N = (id, label, value, color, long, short) => ({ id, label, value, color, pct: compact ? short : long });
+    if (f.kind === 'tinder') {
+      return {
+        columns: [
+          [N('likes', 'Likes sent', f.likes, COLORS.likes, f.profiles ? `${P(f.likes, f.profiles)} of profiles` : '', f.profiles ? `${P(f.likes, f.profiles)} liked` : '')],
+          [N('match', 'Match', f.matches, COLORS.conv, `${P(f.matches, f.likes)} of likes`, P(f.matches, f.likes)),
+           N('nomatch', 'No match', f.noMatch, COLORS.none, `${P(f.noMatch, f.likes)} of likes`, P(f.noMatch, f.likes))],
+          [N('msg', 'You messaged', f.messaged, COLORS.they, `${P(f.messaged, f.matches)} of matches`, P(f.messaged, f.matches)),
+           N('nomsg', 'No message', f.notMessaged, '#b9b6ad', `${P(f.notMessaged, f.matches)} of matches`, P(f.notMessaged, f.matches))],
+          [N('short', 'Under 5 messages', f.under5, COLORS.short, `${P(f.under5, f.messaged)} of chats`, P(f.under5, f.messaged)),
+           N('long', '5+ messages', f.fivePlus, COLORS.long, `${P(f.fivePlus, f.messaged)} of chats`, P(f.fivePlus, f.messaged))],
+        ],
+        links: [['likes', 'match', f.matches], ['likes', 'nomatch', f.noMatch], ['match', 'msg', f.messaged], ['match', 'nomsg', f.notMessaged],
+          ['msg', 'short', f.under5], ['msg', 'long', f.fivePlus]],
+        aria: `Funnel: ${f.likes} likes sent, ${f.matches} matches, ${f.noMatch} likes without a match; you messaged ${f.messaged} matches and not ${f.notMessaged}; ${f.under5} chats under 5 of your messages and ${f.fivePlus} with 5 or more.`,
+      };
+    }
+    return {
+      columns: [
+        [N('they', 'They messaged first', f.theyFirst, COLORS.they, f.theyFirst ? `${P(f.theyFirst, f.conv)} of conversations` : '', f.theyFirst ? P(f.theyFirst, f.conv) : ''),
+         N('likes', 'Likes sent', f.likes, COLORS.likes, f.profiles ? `${P(f.likes, f.profiles)} of profiles` : '', f.profiles ? `${P(f.likes, f.profiles)} liked` : '')],
+        [N('conv', 'Conversation', f.conv, COLORS.conv, f.conv ? `you started ${P(f.started, f.conv)}` : '', f.conv ? `${P(f.started, f.conv)} yours` : ''),
+         N('none', 'No conversation', f.noConv, COLORS.none, `${P(f.noConv, f.likes)} of likes`, P(f.noConv, f.likes))],
+        [N('short', 'Under 5 messages', f.under5, COLORS.short, `${P(f.under5, f.conv)} of conversations`, P(f.under5, f.conv)),
+         N('long', '5+ messages', f.fivePlus, COLORS.long, `${P(f.fivePlus, f.conv)} of conversations`, P(f.fivePlus, f.conv))],
+      ],
+      links: [['they', 'conv', f.theyFirst], ['likes', 'conv', f.started], ['likes', 'none', f.noConv], ['conv', 'short', f.under5], ['conv', 'long', f.fivePlus]],
+      aria: `Funnel: ${f.likes} likes sent, ${f.started} conversations you started, ${f.theyFirst} where they messaged first, ${f.noConv} likes with no conversation; ${f.under5} conversations under 5 messages and ${f.fivePlus} with 5 or more.`,
+    };
+  }
+
   function layout(f, W, H, compact) {
+    const sp = spec(f, compact);
     const top = 30, bottom = 10, gap = 22, nodeW = 14;
     // on wide layouts labels for the outer columns sit in side margins, off the coloured flows
     const GL = compact ? 0 : 175, GR = compact ? 0 : 175;
-    const total = Math.max(1, f.likes + f.theyFirst);
-    const k = (H - top - bottom - gap) / total;
-    const h = v => (v > 0 ? Math.max(3, v * k) : 0);
-    const x0 = GL, x1 = GL + (W - GL - GR - nodeW) / 2, x2 = W - GR - nodeW;
-    const outerL = compact ? 'right' : 'left', outerR = compact ? 'left' : 'right';
+    const cols = sp.columns.map(c => c.filter(n => n.value > 0));
+    const maxTotal = Math.max(1, ...cols.map(c => c.reduce((a, n) => a + n.value, 0)));
+    const maxN = Math.max(1, ...cols.map(c => c.length));
+    // small flows get a minimum thickness so later stages stay visible; percentages carry the exact shares
+    const MINH = 16;
+    let k = (H - top - bottom - gap * (maxN - 1)) / maxTotal;
+    const h = v => (v > 0 ? Math.max(MINH, v * k) : 0);
+    const linkList = sp.links.filter(([a, b, v]) => v > 0);
+    const nodeH = n => Math.max(h(n.value),
+      linkList.filter(l => l[0] === n.id).reduce((a, l) => a + h(l[2]), 0),
+      linkList.filter(l => l[1] === n.id).reduce((a, l) => a + h(l[2]), 0));
+    const colH = c => c.reduce((a, n) => a + nodeH(n), 0) + gap * (c.length - 1);
+    for (let i = 0; i < 30 && Math.max(...cols.map(colH)) > H - top - bottom; i++) k *= 0.95;
+    const last = cols.length - 1;
     const nodes = {};
-    const node = (id, label, value, x, y, color, side) => (nodes[id] = { id, label, value, x, y, w: nodeW, h: h(value), color, side, pct: pcts[id] || '' });
-    // percentage shown under each label
-    const P = (a, b) => (b ? fmtPct(a / b) : '');
-    // short forms on small screens so labels from neighbouring columns don't run into each other
-    const pcts = compact ? {
-      they: f.theyFirst ? P(f.theyFirst, f.conv) : '',
-      likes: f.profiles ? `${P(f.likes, f.profiles)} liked` : '',
-      conv: f.conv ? `${P(f.started, f.conv)} yours` : '',
-      none: P(f.noConv, f.likes),
-      short: P(f.under5, f.conv),
-      long: P(f.fivePlus, f.conv),
-    } : {
-      they: f.theyFirst ? `${P(f.theyFirst, f.conv)} of conversations` : '',
-      likes: f.profiles ? `${P(f.likes, f.profiles)} of profiles` : '',
-      conv: f.conv ? `you started ${P(f.started, f.conv)}` : '',
-      none: `${P(f.noConv, f.likes)} of likes`,
-      short: `${P(f.under5, f.conv)} of conversations`,
-      long: `${P(f.fivePlus, f.conv)} of conversations`,
-    };
-    const hT = h(f.theyFirst);
-    node('they', 'They messaged first', f.theyFirst, x0, top, COLORS.they, outerL);
-    node('likes', 'Likes sent', f.likes, x0, top + (hT ? hT + gap : 0), COLORS.likes, outerL);
-    const hC = h(f.conv);
-    node('conv', 'Conversation', f.conv, x1, top, COLORS.conv, 'right');
-    node('none', 'No conversation', f.noConv, x1, top + (hC ? hC + gap : 0), COLORS.none, 'right');
-    const hS = h(f.under5);
-    node('short', 'Under 5 messages', f.under5, x2, top, COLORS.short, outerR);
-    node('long', '5+ messages', f.fivePlus, x2, top + (hS ? hS + gap / 2 : 0), COLORS.long, outerR);
-
+    cols.forEach((col, ci) => {
+      const x = GL + (last ? ci * (W - GL - GR - nodeW) / last : 0);
+      const side = ci === 0 ? (compact ? 'right' : 'left') : ci === last ? (compact ? 'left' : 'right') : 'right';
+      let y = top;
+      for (const n of col) { const nh = nodeH(n); nodes[n.id] = { ...n, x, y, w: nodeW, h: nh, side, outY: 0, inY: 0 }; y += nh + gap; }
+    });
+    // flows: each node's outgoing and incoming bands stack in the order the links are listed
     const links = [];
-    // a band from a slice of one node's right edge to a slice of another node's left edge
-    const band = (from, to, value, sy, ty) => {
-      if (!(value > 0)) return;
-      const a = nodes[from], b = nodes[to], hh = h(value);
+    for (const [from, to, value] of sp.links) {
+      const a = nodes[from], b = nodes[to];
+      if (!(value > 0) || !a || !b) continue;
+      const hh = h(value), sy = a.y + a.outY, ty = b.y + b.inY;
+      a.outY += hh; b.inY += hh;
       const xs = a.x + a.w, xt = b.x, mx = (xs + xt) / 2;
       const d = `M${xs},${sy} C${mx},${sy} ${mx},${ty} ${xt},${ty} L${xt},${ty + hh} C${mx},${ty + hh} ${mx},${sy + hh} ${xs},${sy + hh} Z`;
       links.push({ from, to, value, d, x0: xs, x1: xt, c0: a.color, c1: b.color });
-    };
-    const L = nodes.likes, C = nodes.conv;
-    band('they', 'conv', f.theyFirst, nodes.they.y, C.y);
-    band('likes', 'conv', f.started, L.y, C.y + hT);
-    band('likes', 'none', f.noConv, L.y + h(f.started), nodes.none.y);
-    band('conv', 'short', f.under5, C.y, nodes.short.y);
-    band('conv', 'long', f.fivePlus, C.y + hS, nodes.long.y);
-    const list = Object.values(nodes).filter(n => n.value > 0);
+    }
+    const list = Object.values(nodes);
     // place labels, then push apart labels in the same column so they never overlap
     for (const n of list) n.lp = labelPos(n);
-    const cols = {};
-    for (const n of list) (cols[n.x] ||= []).push(n);
+    const byCol = {};
+    for (const n of list) (byCol[n.x] ||= []).push(n);
     const spaceColumn = col => {
       col.sort((a, b) => a.lp.y - b.lp.y);
-      for (let i = 1; i < col.length; i++) col[i].lp.y = Math.max(col[i].lp.y, col[i - 1].lp.y + (compact ? 104 : LABEL_GAP));
+      for (let i = 1; i < col.length; i++) col[i].lp.y = Math.max(col[i].lp.y, col[i - 1].lp.y + LABEL_GAP);
     };
-    Object.values(cols).forEach(spaceColumn);
+    Object.values(byCol).forEach(spaceColumn);
     // labels from different columns: estimate their boxes and move the right-hand one down if they touch
-    const sc = compact ? 1.45 : 1; // phone labels are drawn larger (see .funnel-svg.compact)
     const box = n => {
-      const w = sc * Math.max(n.label.length * 8.2, n.value.toLocaleString().length * 11.5, (n.pct || '').length * 7.6);
+      const w = Math.max(n.label.length * 8.2, n.value.toLocaleString().length * 11.5, (n.pct || '').length * 7.6);
       const x0 = n.lp.anchor === 'end' ? n.lp.x - w : n.lp.anchor === 'middle' ? n.lp.x - w / 2 : n.lp.x;
-      return { x0, x1: x0 + w, y0: n.lp.y - 16 * sc, y1: n.lp.y + sc * (n.pct ? 42 : 24) };
+      return { x0, x1: x0 + w, y0: n.lp.y - 16, y1: n.lp.y + (n.pct ? 42 : 24) };
     };
     for (let pass = 0; pass < 3; pass++) {
       for (const a of list) for (const b of list) {
         if (a.x >= b.x) continue;
         const A = box(a), B = box(b);
-        if (A.x0 < B.x1 && B.x0 < A.x1 && A.y0 < B.y1 && B.y0 < A.y1) { b.lp.y = A.y1 + 18; spaceColumn(cols[b.x]); }
+        if (A.x0 < B.x1 && B.x0 < A.x1 && A.y0 < B.y1 && B.y0 < A.y1) { b.lp.y = A.y1 + 18; spaceColumn(byCol[b.x]); }
       }
     }
-    return { nodes: list, links, W, H };
+    return { nodes: list, links, W, H, aria: sp.aria, order: sp.columns.flat().map(n => n.id) };
   }
   const LABEL_GAP = 72;
   function fmtPct(v) { const p = v * 100; return (p > 0 && p < 10 ? p.toFixed(1) : Math.round(p)) + '%'; }
@@ -113,8 +129,7 @@
     const compact = !!(host.clientWidth && host.clientWidth < 820);
     const W = compact ? 600 : 1000, H = compact ? 380 : 470;
     const lay = layout(f, W, H, compact);
-    const svg = el('svg', { viewBox: `-4 -4 ${W + 8} ${H + 8}`, class: compact ? 'funnel-svg compact' : 'funnel-svg', role: 'img',
-      'aria-label': `Funnel: ${f.likes} likes sent, ${f.started} conversations you started, ${f.theyFirst} where they messaged first, ${f.noConv} likes with no conversation; ${f.under5} conversations under 5 messages and ${f.fivePlus} with 5 or more.` });
+    const svg = el('svg', { viewBox: `-4 -4 ${W + 8} ${H + 8}`, class: compact ? 'funnel-svg compact' : 'funnel-svg', role: 'img', 'aria-label': lay.aria });
     const defs = el('defs', {}, svg);
     lay.links.forEach((l, i) => {
       const g = el('linearGradient', { id: `fg${i}`, gradientUnits: 'userSpaceOnUse', x1: l.x0, x2: l.x1, y1: 0, y2: 0 }, defs);
@@ -137,7 +152,8 @@
     if (compact) {
       // full-length percentages for the list
       const full = Object.fromEntries(layout(f, 1000, 470, false).nodes.map(n => [n.id, n.pct]));
-      const order = ['likes', 'they', 'conv', 'none', 'short', 'long'];
+      // list in reading order: Likes first, then each column top to bottom
+      const order = lay.order.slice().sort((a, b) => (a === 'likes' ? -1 : b === 'likes' ? 1 : 0));
       const list = document.createElement('div'); list.className = 'funnel-legend';
       for (const id of order) {
         const n = lay.nodes.find(x => x.id === id); if (!n) continue;
