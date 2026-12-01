@@ -360,7 +360,8 @@
     const s = SwipeApp.funnelSentences(f);
     const top = s.top.map(p => richLines(p, size, iw)), likes = s.likes.map(p => richLines(p, size, iw));
     const block = arr => arr.reduce((a, l) => a + l.length * lh + 8, 0);
-    const h = pad + block(top) + 24 + chartH + 24 + block(likes) + pad - 8;
+    const hoursH = s.hours.length ? 26 + 70 : 0;
+    const h = pad + block(top) + 24 + chartH + 24 + block(likes) + (hoursH ? 14 + hoursH : 0) + pad - 8;
     return {
       h,
       draw(ctx) {
@@ -371,6 +372,18 @@
         Funnel.drawCanvas(ctx, f, P + pad + 10, y, iw - 20, chartH, F, C.text, C.text2);
         y += chartH + 24 + size;
         for (const l of likes) { drawRich(ctx, l, P + CW / 2, y, size, lh); y += l.length * lh + 8; }
+        if (hoursH) {
+          y += 14;
+          text(ctx, 'HOURS YOU SENT THE MOST LIKES', P + CW / 2, y, F(700, 12), C.text3, 'center');
+          const bw = 170, gap = 12, n3 = s.hours.length, x0 = P + CW / 2 - (n3 * bw + (n3 - 1) * gap) / 2;
+          s.hours.forEach((hh, i) => {
+            const bx = x0 + i * (bw + gap), by = y + 12;
+            rr(ctx, bx, by, bw, 64, 12); ctx.fillStyle = C.pill; ctx.fill();
+            text(ctx, `#${i + 1}`, bx + bw / 2, by + 17, F(700, 11), C.text3, 'center');
+            text(ctx, hh.hour, bx + bw / 2, by + 39, F(800, 19), C.text, 'center');
+            text(ctx, `${hh.count.toLocaleString()} likes${hh.pct ? ' · ' + hh.pct : ''}`, bx + bw / 2, by + 56, F(500, 12), C.text2, 'center');
+          });
+        }
       },
     };
   }

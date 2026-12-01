@@ -640,8 +640,8 @@
         ['You sent ', [n(f.withC), 'c-likes'], ' likes with a comment', ...(f.withC + f.withoutC ? [' (', [Charts.fmtPct(f.withC / (f.withC + f.withoutC)), 'c-likes'], ')'] : []),
           ' and ', [n(f.withoutC), 'c-likes'], ' without one', ...(f.withC + f.withoutC ? [' (', [Charts.fmtPct(f.withoutC / (f.withC + f.withoutC)), 'c-likes'], ')'] : []),
           '. You also sent ', [n(f.roses), 'c-rose'], f.roses === 1 ? ' rose' : ' roses', ...(f.likes ? [' (', [Charts.fmtPct(f.roses / f.likes), 'c-rose'], ' of everything you sent)'] : []), '.'],
-        ...(f.topHours.length ? [['Hours you sent the most likes:']].concat(f.topHours.map(([h, c], i) => [`${i + 1}. ${h} – `, [n(c), 'c-conv'], ' likes', ...(f.likes ? [' (', [Charts.fmtPct(c / f.likes), 'c-conv'], ')'] : [])])) : []),
       ],
+      hours: f.topHours.map(([h, c]) => ({ hour: h, count: c, pct: f.likes ? Charts.fmtPct(c / f.likes) : '' })),
     };
   }
   // header links only for sections that are showing
@@ -655,6 +655,21 @@
     const s = funnelSentences(f);
     $('funnelText').replaceChildren(...s.top.map(para));
     $('funnelLikes').replaceChildren(...s.likes.map(para));
+    // top hours as a compact row of three boxes
+    const hours = $('funnelHours');
+    hours.replaceChildren();
+    hours.hidden = !s.hours.length;
+    if (s.hours.length) {
+      hours.append(textEl('p', 'Hours you sent the most likes', 'fh-title'));
+      const row = document.createElement('div'); row.className = 'fh-row';
+      s.hours.forEach((x, i) => {
+        const d = document.createElement('div'); d.className = 'fh';
+        d.append(textEl('span', `#${i + 1}`, 'fh-rank'), textEl('span', x.hour, 'fh-hour'), textEl('span', `${n(x.count)} likes`, 'fh-count'));
+        if (x.pct) d.append(textEl('span', `${x.pct} of likes`, 'fh-pct'));
+        row.append(d);
+      });
+      hours.append(row);
+    }
     Funnel.renderSVG($('funnelChart'), f);
   }
 

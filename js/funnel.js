@@ -11,11 +11,14 @@
 
   // f: { likes, started, theyFirst, conv, noConv, under5, fivePlus }
   function layout(f, W, H, compact) {
-    const top = 26, bottom = 8, gap = 18, nodeW = 14;
+    const top = 30, bottom = 10, gap = 22, nodeW = 14;
+    // on wide layouts labels for the outer columns sit in side margins, off the coloured flows
+    const GL = compact ? 0 : 175, GR = compact ? 0 : 175;
     const total = Math.max(1, f.likes + f.theyFirst);
     const k = (H - top - bottom - gap) / total;
     const h = v => (v > 0 ? Math.max(3, v * k) : 0);
-    const x0 = 0, x1 = (W - nodeW) / 2, x2 = W - nodeW;
+    const x0 = GL, x1 = GL + (W - GL - GR - nodeW) / 2, x2 = W - GR - nodeW;
+    const outerL = compact ? 'right' : 'left', outerR = compact ? 'left' : 'right';
     const nodes = {};
     const node = (id, label, value, x, y, color, side) => (nodes[id] = { id, label, value, x, y, w: nodeW, h: h(value), color, side, pct: pcts[id] || '' });
     // percentage shown under each label
@@ -37,14 +40,14 @@
       long: `${P(f.fivePlus, f.conv)} of conversations`,
     };
     const hT = h(f.theyFirst);
-    node('they', 'They messaged first', f.theyFirst, x0, top, COLORS.they, 'right');
-    node('likes', 'Likes sent', f.likes, x0, top + (hT ? hT + gap : 0), COLORS.likes, 'right');
+    node('they', 'They messaged first', f.theyFirst, x0, top, COLORS.they, outerL);
+    node('likes', 'Likes sent', f.likes, x0, top + (hT ? hT + gap : 0), COLORS.likes, outerL);
     const hC = h(f.conv);
     node('conv', 'Conversation', f.conv, x1, top, COLORS.conv, 'right');
     node('none', 'No conversation', f.noConv, x1, top + (hC ? hC + gap : 0), COLORS.none, 'right');
     const hS = h(f.under5);
-    node('short', 'Under 5 messages', f.under5, x2, top, COLORS.short, 'left');
-    node('long', '5+ messages', f.fivePlus, x2, top + (hS ? hS + gap / 2 : 0), COLORS.long, 'left');
+    node('short', 'Under 5 messages', f.under5, x2, top, COLORS.short, outerR);
+    node('long', '5+ messages', f.fivePlus, x2, top + (hS ? hS + gap / 2 : 0), COLORS.long, outerR);
 
     const links = [];
     // a band from a slice of one node's right edge to a slice of another node's left edge
@@ -68,14 +71,15 @@
     for (const n of list) (cols[n.x] ||= []).push(n);
     const spaceColumn = col => {
       col.sort((a, b) => a.lp.y - b.lp.y);
-      for (let i = 1; i < col.length; i++) col[i].lp.y = Math.max(col[i].lp.y, col[i - 1].lp.y + LABEL_GAP);
+      for (let i = 1; i < col.length; i++) col[i].lp.y = Math.max(col[i].lp.y, col[i - 1].lp.y + (compact ? 104 : LABEL_GAP));
     };
     Object.values(cols).forEach(spaceColumn);
     // labels from different columns: estimate their boxes and move the right-hand one down if they touch
+    const sc = compact ? 1.45 : 1; // phone labels are drawn larger (see .funnel-svg.compact)
     const box = n => {
-      const w = Math.max(n.label.length * 8.2, n.value.toLocaleString().length * 11.5, (n.pct || '').length * 7.6);
+      const w = sc * Math.max(n.label.length * 8.2, n.value.toLocaleString().length * 11.5, (n.pct || '').length * 7.6);
       const x0 = n.lp.anchor === 'end' ? n.lp.x - w : n.lp.anchor === 'middle' ? n.lp.x - w / 2 : n.lp.x;
-      return { x0, x1: x0 + w, y0: n.lp.y - 16, y1: n.lp.y + (n.pct ? 42 : 24) };
+      return { x0, x1: x0 + w, y0: n.lp.y - 16 * sc, y1: n.lp.y + sc * (n.pct ? 42 : 24) };
     };
     for (let pass = 0; pass < 3; pass++) {
       for (const a of list) for (const b of list) {
@@ -86,14 +90,14 @@
     }
     return { nodes: list, links, W, H };
   }
-  const LABEL_GAP = 62;
+  const LABEL_GAP = 72;
   function fmtPct(v) { const p = v * 100; return (p > 0 && p < 10 ? p.toFixed(1) : Math.round(p)) + '%'; }
 
   // label position for a node: beside the bar, never over another bar
   function labelPos(n) {
     const cy = n.y + Math.max(8, Math.min(n.h / 2, 14));
-    if (n.side === 'right') return { x: n.x + n.w + 8, y: cy, anchor: 'start' };
-    if (n.side === 'left') return { x: n.x - 8, y: cy, anchor: 'end' };
+    if (n.side === 'right') return { x: n.x + n.w + 12, y: cy, anchor: 'start' };
+    if (n.side === 'left') return { x: n.x - 12, y: cy, anchor: 'end' };
     return { x: n.x + n.w / 2, y: n.y + (n.h > 40 ? n.h / 2 : n.h + 2) - (n.h > 40 ? 8 : -12), anchor: 'middle' };
   }
 
@@ -105,11 +109,11 @@
   }
 
   function renderSVG(host, f) {
-    // narrower canvas on phones so labels stay large relative to the chart
-    const compact = !!(host.clientWidth && host.clientWidth < 600);
-    const W = compact ? 600 : 1000, H = 460;
+    // phones and tablets: chart without labels plus a colour-keyed list underneath (labels can't fit beside small bars)
+    const compact = !!(host.clientWidth && host.clientWidth < 820);
+    const W = compact ? 600 : 1000, H = compact ? 380 : 470;
     const lay = layout(f, W, H, compact);
-    const svg = el('svg', { viewBox: `-4 -4 ${W + 8} ${H + 8}`, class: 'funnel-svg', role: 'img',
+    const svg = el('svg', { viewBox: `-4 -4 ${W + 8} ${H + 8}`, class: compact ? 'funnel-svg compact' : 'funnel-svg', role: 'img',
       'aria-label': `Funnel: ${f.likes} likes sent, ${f.started} conversations you started, ${f.theyFirst} where they messaged first, ${f.noConv} likes with no conversation; ${f.under5} conversations under 5 messages and ${f.fivePlus} with 5 or more.` });
     const defs = el('defs', {}, svg);
     lay.links.forEach((l, i) => {
@@ -122,6 +126,7 @@
     for (const n of lay.nodes) {
       const r = el('rect', { x: n.x, y: n.y, width: n.w, height: n.h, rx: 4, fill: n.color }, svg);
       el('title', {}, r).textContent = `${n.label}: ${n.value.toLocaleString()}`;
+      if (compact) continue;
       const lp = n.lp;
       const t = el('text', { x: lp.x, y: lp.y, 'text-anchor': lp.anchor, class: 'funnel-label' }, svg);
       el('tspan', { x: lp.x, dy: '-0.2em' }, t).textContent = n.label;
@@ -129,6 +134,24 @@
       if (n.pct) el('tspan', { x: lp.x, dy: '1.2em', class: 'funnel-pct' }, t).textContent = n.pct;
     }
     host.replaceChildren(svg);
+    if (compact) {
+      // full-length percentages for the list
+      const full = Object.fromEntries(layout(f, 1000, 470, false).nodes.map(n => [n.id, n.pct]));
+      const order = ['likes', 'they', 'conv', 'none', 'short', 'long'];
+      const list = document.createElement('div'); list.className = 'funnel-legend';
+      for (const id of order) {
+        const n = lay.nodes.find(x => x.id === id); if (!n) continue;
+        const item = document.createElement('div'); item.className = 'fl-item';
+        const sw = document.createElement('i'); sw.style.background = n.color;
+        const txt = document.createElement('span'); txt.className = 'fl-text';
+        const lab = document.createElement('span'); lab.className = 'fl-label'; lab.textContent = n.label;
+        const val = document.createElement('b'); val.className = 'fl-value'; val.textContent = n.value.toLocaleString();
+        txt.append(lab, val);
+        if (full[id]) { const pc = document.createElement('span'); pc.className = 'fl-pct'; pc.textContent = full[id]; txt.append(pc); }
+        item.append(sw, txt); list.append(item);
+      }
+      host.append(list);
+    }
   }
 
   // Draw onto a canvas context in a w x h box at (x, y); colors for text come from the caller
